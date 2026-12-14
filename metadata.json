@@ -1,0 +1,6 @@
+{
+  "name": "ContaCerta",
+  "description": "Aplicativo online para cadastro de produtos, clientes, registro de vendas para pagamento futuro e relatório individual de saldo devedor.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

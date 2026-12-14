@@ -1,0 +1,877 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Espaço compartilhado de uma empresa para contas a receber",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pixKey": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "WorkspaceBranding": {
+      "title": "WorkspaceBranding",
+      "description": "Logotipo da empresa armazenado na nuvem para uso em relatórios e dispositivos da equipe",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "logoDataUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "logoDataUrl", "updatedAt"]
+    },
+    "WorkspaceMember": {
+      "title": "WorkspaceMember",
+      "description": "Membro autorizado a acessar os dados de uma empresa compartilhada",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "operator", "viewer"]
+        },
+        "inviteId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "uid", "email", "displayName", "role", "inviteId", "joinedAt"]
+    },
+    "WorkspaceInvite": {
+      "title": "WorkspaceInvite",
+      "description": "Convite enviado por e-mail Google para integrar uma empresa",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "invitedEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["operator", "viewer"]
+        },
+        "invitedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "invitedByEmail": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "workspaceName",
+        "invitedEmail",
+        "role",
+        "invitedByUid",
+        "invitedByEmail",
+        "status",
+        "createdAt"
+      ]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Referência rápida das empresas às quais o usuário pertence",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "operator", "viewer"]
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["workspaceId", "workspaceName", "role", "joinedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Produto cadastrado para vendas com custo calculado por receita ou manual",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "unitPriceCents": {
+          "type": "integer"
+        },
+        "costPriceCents": {
+          "type": "integer",
+          "description": "Custo unitário em centavos calculado pela receita ou informado manualmente"
+        },
+        "recipeYield": {
+          "type": "number",
+          "description": "Rendimento total da receita na unidade do produto"
+        },
+        "recipeNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 500,
+          "description": "Observações ou instruções da receita do produto"
+        },
+        "recipeCompleted": {
+          "type": "boolean",
+          "description": "Indica se o cadastro da receita foi concluído"
+        },
+        "isKit": {
+          "type": "boolean",
+          "description": "Indica se o produto é um kit que agrupa múltiplos produtos"
+        },
+        "kitPricingMode": {
+          "type": "string",
+          "enum": ["sum", "average"],
+          "description": "Regra de cálculo do custo do kit: soma ou média dos produtos agrupados"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "showInSales": {
+          "type": "boolean",
+          "description": "Indica se o produto aparece no seletor de produtos em Nova Venda"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "sku", "category", "unit", "unitPriceCents", "active", "createdAt", "updatedAt"]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Ingrediente ou insumo com unidade de medida e valor de compra para composição de receitas",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "packageQuantity": {
+          "type": "number"
+        },
+        "packagePriceCents": {
+          "type": "integer"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "unit", "packageQuantity", "packagePriceCents", "notes", "createdAt", "updatedAt"]
+    },
+    "IngredientPriceHistory": {
+      "title": "IngredientPriceHistory",
+      "description": "Histórico cronológico de alterações de preço e medida de um ingrediente",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ingredientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ingredientNameSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "packageQuantity": {
+          "type": "number"
+        },
+        "packagePriceCents": {
+          "type": "integer"
+        },
+        "recordedDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "ingredientId",
+        "ingredientNameSnapshot",
+        "unit",
+        "packageQuantity",
+        "packagePriceCents",
+        "recordedDate",
+        "notes",
+        "createdAt"
+      ]
+    },
+    "RecipeItem": {
+      "title": "RecipeItem",
+      "description": "Item de ingrediente vinculado à receita de um produto",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ingredientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ingredientNameSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "productId",
+        "ingredientId",
+        "ingredientNameSnapshot",
+        "quantity",
+        "unit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "KitItem": {
+      "title": "KitItem",
+      "description": "Produto componente agrupado dentro de um kit de produtos",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kitProductId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "componentProductId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "componentProductNameSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "componentUnitSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "kitProductId",
+        "componentProductId",
+        "componentProductNameSnapshot",
+        "componentUnitSnapshot",
+        "quantity",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Cliente cadastrado para vendas para pagamento futuro",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30
+        },
+        "document": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 25
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 400
+        },
+        "creditLimitCents": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "phone", "document", "address", "notes", "creditLimitCents", "createdAt", "updatedAt"]
+    },
+    "Sale": {
+      "title": "Sale",
+      "description": "Registro de venda para pagamento futuro vinculada a um cliente",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerNameSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "saleDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "discountCents": {
+          "type": "integer",
+          "description": "Desconto aplicado sobre o total da venda em centavos"
+        },
+        "costTotalCents": {
+          "type": "integer",
+          "description": "Custo total dos itens capturado no momento da venda em centavos"
+        },
+        "totalCents": {
+          "type": "integer"
+        },
+        "itemCount": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customerId", "customerNameSnapshot", "saleDate", "dueDate", "totalCents", "itemCount", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "SaleItem": {
+      "title": "SaleItem",
+      "description": "Item individual vendido em uma venda",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "saleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productNameSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "unitSnapshot": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "quantity": {
+          "type": "number"
+        },
+        "unitPriceCents": {
+          "type": "integer"
+        },
+        "subtotalCents": {
+          "type": "integer"
+        },
+        "unitCostCents": {
+          "type": "integer",
+          "description": "Custo unitário capturado no momento da venda em centavos"
+        },
+        "costSubtotalCents": {
+          "type": "integer",
+          "description": "Custo total da linha capturado no momento da venda em centavos"
+        },
+        "saleDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "saleId", "customerId", "productId", "productNameSnapshot", "unitSnapshot", "quantity", "unitPriceCents", "subtotalCents", "saleDate", "dueDate", "createdAt"]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Registro de recebimento ou abatimento de saldo devedor de um cliente",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amountCents": {
+          "type": "integer"
+        },
+        "paymentDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["dinheiro", "pix", "cartao", "transferencia", "outro"]
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "customerId", "amountCents", "paymentDate", "method", "notes", "createdAt"]
+    },
+    "WorkspaceErrorLog": {
+      "title": "WorkspaceErrorLog",
+      "description": "Registro estruturado de erros operacionais e de permissão ocorridos no aplicativo",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userEmail": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 160
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "operation": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "path": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "details": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "buildId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "userEmail",
+        "source",
+        "operation",
+        "path",
+        "message",
+        "details",
+        "buildId",
+        "createdAt"
+      ]
+    },
+    "CustomUnit": {
+      "title": "CustomUnit",
+      "description": "Unidade de medida personalizada cadastrada no espaço da empresa",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "pattern": "^\\S+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "code", "label", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{workspaceId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Empresas / espaços compartilhados"
+    },
+    "/workspaces/{workspaceId}/branding/{brandingId}": {
+      "schema": { "$ref": "#/entities/WorkspaceBranding" },
+      "description": "Identidade visual e logotipo da empresa compartilhado na nuvem"
+    },
+    "/workspaces/{workspaceId}/members/{memberUid}": {
+      "schema": { "$ref": "#/entities/WorkspaceMember" },
+      "description": "Membros autorizados da empresa e seus papéis"
+    },
+    "/workspaces/{workspaceId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Produtos cadastrados no espaço da empresa"
+    },
+    "/workspaces/{workspaceId}/customUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/CustomUnit" },
+      "description": "Unidades de medida personalizadas da empresa"
+    },
+    "/workspaces/{workspaceId}/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Ingredientes e insumos para cálculo de custo de receitas"
+    },
+    "/workspaces/{workspaceId}/ingredientPriceHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/IngredientPriceHistory" },
+      "description": "Histórico de preços dos ingredientes da empresa"
+    },
+    "/workspaces/{workspaceId}/recipeItems/{recipeItemId}": {
+      "schema": { "$ref": "#/entities/RecipeItem" },
+      "description": "Itens de receita vinculados aos produtos da empresa"
+    },
+    "/workspaces/{workspaceId}/kitItems/{kitItemId}": {
+      "schema": { "$ref": "#/entities/KitItem" },
+      "description": "Produtos agrupados em kits de produtos da empresa"
+    },
+    "/workspaces/{workspaceId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Clientes cadastrados no espaço da empresa"
+    },
+    "/workspaces/{workspaceId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/Sale" },
+      "description": "Vendas no espaço da empresa"
+    },
+    "/workspaces/{workspaceId}/saleItems/{itemId}": {
+      "schema": { "$ref": "#/entities/SaleItem" },
+      "description": "Itens individuais vendidos no espaço da empresa"
+    },
+    "/workspaces/{workspaceId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Pagamentos recebidos no espaço da empresa"
+    },
+    "/workspaces/{workspaceId}/errorLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkspaceErrorLog" },
+      "description": "Log de erros do aplicativo por empresa (leitura e limpeza restritas a administradores/Master)"
+    },
+    "/workspaceInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/WorkspaceInvite" },
+      "description": "Convites pendentes e aceitos por e-mail Google"
+    },
+    "/users/{userId}/memberships/{workspaceId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "Lista de empresas vinculadas a cada usuário autenticado"
+    }
+  }
+}
