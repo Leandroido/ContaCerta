@@ -1,19 +1,21 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, PackagePlus, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
+import { CategorySelectWithCreate } from '@/src/components/CategorySelectWithCreate';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
 import {
   BLUEPRINT_LIMITS,
   calculateLineSubtotalCents,
   centsToInputString,
+  collectProductCategories,
   filterCustomerBalancesByQuery,
   formatBRL,
   getFirstDayOfNextMonthISO,
+  getPaymentMethodLabel,
   getTodayISODate,
+  mergePaymentMethodOptions,
   mergeUnitOptions,
   parseBRLToCents,
-  PAYMENT_METHOD_LABELS,
   PRODUCT_UNITS,
-  VALID_PAYMENT_METHODS,
 } from '@/src/lib/ledger';
 import type {
   CustomerBalanceSummary,
@@ -22,11 +24,14 @@ import type {
   CustomUnitInput,
   PaymentMethod,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   ProductInput,
   Sale,
   SaleInput,
   SaleItem,
   SaleLineDraft,
+  WorkspacePaymentMethod,
 } from '@/src/types/ledger';
 
 interface SaleModalProps {
@@ -34,7 +39,9 @@ interface SaleModalProps {
   onClose: () => void;
   balances: CustomerBalanceSummary[];
   products: Product[];
+  categories?: ProductCategory[];
   customUnits?: CustomUnit[];
+  paymentMethods?: WorkspacePaymentMethod[];
   initialCustomerId?: string;
   lastCustomerId?: string;
   editingSale?: Sale | null;
@@ -44,6 +51,7 @@ interface SaleModalProps {
   onDeleteSale?: (saleId: string) => Promise<void>;
   onCreateCustomer?: (input: CustomerInput) => Promise<string>;
   onCreateProduct?: (input: ProductInput) => Promise<string>;
+  onCreateCategory?: (input: ProductCategoryInput) => Promise<ProductCategory>;
   onCreateCustomUnit?: (input: CustomUnitInput) => Promise<CustomUnit>;
   onSaleCustomerUsed?: (customerId: string) => void;
 }
@@ -81,7 +89,9 @@ export function SaleModal({
   onClose,
   balances,
   products,
+  categories = [],
   customUnits = [],
+  paymentMethods = [],
   initialCustomerId,
   lastCustomerId,
   editingSale,
@@ -91,6 +101,7 @@ export function SaleModal({
   onDeleteSale,
   onCreateCustomer,
   onCreateProduct,
+  onCreateCategory,
   onCreateCustomUnit,
   onSaleCustomerUsed,
 }: SaleModalProps) {
@@ -101,6 +112,9 @@ export function SaleModal({
   const [createdProducts, setCreatedProducts] = useState<Product[]>([]);
 
   const productUnitOptions = useMemo(() => mergeUnitOptions(PRODUCT_UNITS, customUnits), [customUnits]);
+  const paymentMethodOptions = useMemo(() => mergePaymentMethodOptions(paymentMethods), [paymentMethods]);
+  const defaultCashMethod: PaymentMethod =
+    paymentMethodOptions.find((m) => m.code === 'pix')?.code ?? paymentMethodOptions[0]?.code ?? 'pix';
 
   const mergedBalances = useMemo(() => {
     const existingIds = new Set(balances.map((b) => b.customer.id));
@@ -117,6 +131,11 @@ export function SaleModal({
       a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
     );
   }, [products, createdProducts]);
+
+  const categoryOptions = useMemo(
+    () => collectProductCategories(mergedProducts, categories),
+    [mergedProducts, categories]
+  );
 
   const activeProducts = useMemo(
     () => mergedProducts.filter((p) => p.active && p.showInSales !== false),
@@ -149,7 +168,7 @@ export function SaleModal({
   const [savingNewProduct, setSavingNewProduct] = useState(false);
 
   const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit');
-  const [cashMethod, setCashMethod] = useState<PaymentMethod>('pix');
+  const [cashMethod, setCashMethod] = useState<PaymentMethod>(defaultCashMethod);
   const [saleDate, setSaleDate] = useState(editingSale?.saleDate || today);
   const [dueDate, setDueDate] = useState(editingSale?.dueDate || getFirstDayOfNextMonthISO(today));
   const [dueDateEdited, setDueDateEdited] = useState(Boolean(editingSale));
@@ -579,7 +598,7 @@ export function SaleModal({
           setNotes('');
           setConsecutiveSuccess(
             isCashSale
-              ? `Venda à vista de ${formatBRL(totalCents)} (${PAYMENT_METHOD_LABELS[cashMethod]}) registrada e baixada para ${selectedSummary.customer.name}. Lance a próxima abaixo.`
+              ? `Venda à vista de ${formatBRL(totalCents)} (${getPaymentMethodLabel(cashMethod, paymentMethods)}) registrada e baixada para ${selectedSummary.customer.name}. Lance a próxima abaixo.`
               : `Venda de ${formatBRL(totalCents)} registrada para ${selectedSummary.customer.name}. Lance a próxima abaixo.`
           );
         } else {
@@ -949,9 +968,9 @@ export function SaleModal({
                   onChange={(e) => setCashMethod(e.target.value as PaymentMethod)}
                   className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
                 >
-                  {VALID_PAYMENT_METHODS.map((method) => (
-                    <option key={method} value={method}>
-                      {PAYMENT_METHOD_LABELS[method]}
+                  {paymentMethodOptions.map((option) => (
+                    <option key={option.code} value={option.code}>
+                      {option.label}
                     </option>
                   ))}
                 </select>
@@ -1070,13 +1089,14 @@ export function SaleModal({
                   </div>
                   <div className="sm:col-span-4">
                     <label className="block text-xs font-medium text-slate-700 mb-1">Categoria</label>
-                    <input
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.PRODUCT_CATEGORY_MAX}
+                    <CategorySelectWithCreate
                       value={newProductCategory}
-                      onChange={(e) => setNewProductCategory(e.target.value)}
+                      onChange={setNewProductCategory}
+                      categories={categoryOptions}
+                      onCreateCategory={onCreateCategory}
                       placeholder="Geral"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                      required={false}
+                      ariaLabel="Categoria do novo produto"
                     />
                   </div>
                   <div className="sm:col-span-4">
@@ -1294,7 +1314,7 @@ export function SaleModal({
               )}
               {isCashSale && totalCents > 0 && (
                 <div className="text-xs font-medium text-emerald-700 font-mono tabular-nums">
-                  Baixa automática ({PAYMENT_METHOD_LABELS[cashMethod]}): -{formatBRL(totalCents)}
+                  Baixa automática ({getPaymentMethodLabel(cashMethod, paymentMethods)}): -{formatBRL(totalCents)}
                 </div>
               )}
               {hasAnyCostPreview && totalCents > 0 && (

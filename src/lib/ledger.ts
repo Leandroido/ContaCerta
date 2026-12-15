@@ -15,7 +15,11 @@ import type {
   Payment,
   PaymentInput,
   PaymentMethod,
+  PlatformAdmin,
+  PlatformAdminInput,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   ProductInput,
   RecipeItemInput,
   Sale,
@@ -23,6 +27,8 @@ import type {
   SaleItem,
   StatementLedgerEntry,
   UnitOption,
+  WorkspacePaymentMethod,
+  WorkspacePaymentMethodInput,
   WorkspaceRole,
 } from '@/src/types/ledger';
 
@@ -58,14 +64,67 @@ export const BLUEPRINT_LIMITS = {
   SALE_TOTAL_CENTS_MAX: 1_000_000_000,
   SALE_QTY_MAX: 100_000,
   PAYMENT_AMOUNT_CENTS_MAX: 1_000_000_000,
+  PAYMENT_METHOD_CODE_MAX: 40,
+  PAYMENT_METHOD_LABEL_MAX: 60,
+  PAYMENT_METHOD_CODE_PATTERN: /^[a-z0-9_-]+$/,
   PAYMENT_NOTES_MAX: 300,
+  PLATFORM_ADMIN_LABEL_MAX: 120,
   WORKSPACE_LOGO_MAX: 200_000,
 } as const;
 
+/** E-mail bootstrap de contingência do administrador Master caso não haja variável de ambiente ou lista carregada. */
 export const MASTER_USER_EMAIL = 'leandrocarvalhojulio@gmail.com';
 
-export function isMasterEmail(email: string | null | undefined): boolean {
-  return (email ?? '').trim().toLowerCase() === MASTER_USER_EMAIL;
+function readConfiguredMasterEmail(): string {
+  try {
+    const env = (import.meta as unknown as { env?: Record<string, unknown> })?.env;
+    const raw = typeof env?.VITE_MASTER_USER_EMAIL === 'string' ? env.VITE_MASTER_USER_EMAIL : '';
+    return raw.trim().toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
+/** Verifica se o e-mail informado pertence ao Master configurado por ambiente, bootstrap ou banco de dados. */
+export function isMasterEmail(
+  email: string | null | undefined,
+  extraMasterEmails: ReadonlyArray<string> = []
+): boolean {
+  const normalized = (email ?? '').trim().toLowerCase();
+  if (!normalized) return false;
+  const configured = readConfiguredMasterEmail();
+  if (normalized === (configured || MASTER_USER_EMAIL) || normalized === MASTER_USER_EMAIL) {
+    return true;
+  }
+  return extraMasterEmails.some((item) => item.trim().toLowerCase() === normalized);
+}
+
+/** Valida e sanitiza o cadastro de um administrador Master armazenado na coleção global. */
+export function validatePlatformAdminInput(
+  input: PlatformAdminInput,
+  existingAdmins: ReadonlyArray<PlatformAdmin> = [],
+  ignoreAdminId?: string
+): { valid: boolean; errors: string[]; sanitized: { email: string; label: string } } {
+  const errors: string[] = [];
+  const emailCheck = validateInviteEmail(input.email ?? '');
+  const label = (input.label ?? '').trim().slice(0, BLUEPRINT_LIMITS.PLATFORM_ADMIN_LABEL_MAX);
+
+  if (!emailCheck.valid) {
+    errors.push(emailCheck.error ?? 'Informe um e-mail válido.');
+  } else {
+    const duplicated = existingAdmins.some(
+      (admin) => admin.id !== ignoreAdminId && admin.email.trim().toLowerCase() === emailCheck.normalized
+    );
+    if (duplicated) {
+      errors.push(`O e-mail "${emailCheck.normalized}" já está cadastrado como administrador Master.`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    sanitized: { email: emailCheck.normalized, label },
+  };
 }
 
 export const WORKSPACE_ROLE_LABELS: Record<WorkspaceRole, string> = {
@@ -93,7 +152,8 @@ export function validateInviteEmail(rawEmail: string): { valid: boolean; normali
   return { valid: true, normalized };
 }
 
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+/** Rótulos de contingência para códigos padrão de pagamento caso a empresa ainda não tenha migrado para o banco. */
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   dinheiro: 'Dinheiro',
   pix: 'Pix',
   cartao: 'Cartão',
@@ -101,13 +161,19 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   outro: 'Outro',
 };
 
-export const VALID_PAYMENT_METHODS: readonly PaymentMethod[] = [
-  'dinheiro',
-  'pix',
-  'cartao',
-  'transferencia',
-  'outro',
+/** Formas de pagamento padrão semeadas na criação da empresa ou via importação manual. */
+export const DEFAULT_PAYMENT_METHODS: ReadonlyArray<{ code: PaymentMethod; label: string; active: boolean }> = [
+  { code: 'dinheiro', label: 'Dinheiro', active: true },
+  { code: 'pix', label: 'Pix', active: true },
+  { code: 'cartao', label: 'Cartão', active: true },
+  { code: 'transferencia', label: 'Transferência', active: true },
+  { code: 'outro', label: 'Outro', active: true },
 ];
+
+export const VALID_PAYMENT_METHODS: readonly PaymentMethod[] = DEFAULT_PAYMENT_METHODS.map((m) => m.code);
+
+/** Categorias iniciais sugeridas para novas empresas no momento da criação no banco. */
+export const DEFAULT_CATEGORY_NAMES: readonly string[] = ['Geral', 'Kits'];
 
 export const PRODUCT_UNITS: ReadonlyArray<UnitOption> = [
   { value: 'un', label: 'Unidade (un)' },
@@ -160,9 +226,11 @@ export function normalizeCustomUnitCode(raw: string): string {
   return raw.trim().replace(/\s+/g, '').toLowerCase().slice(0, BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX);
 }
 
+/** Valida uma unidade personalizada, aceitando edição ao informar `ignoreUnitId`. */
 export function validateCustomUnitInput(
   input: CustomUnitInput,
-  existingCustomUnits: CustomUnit[] = []
+  existingCustomUnits: CustomUnit[] = [],
+  ignoreUnitId?: string
 ): { valid: boolean; errors: string[]; sanitized: { code: string; label: string } } {
   const errors: string[] = [];
   const code = normalizeCustomUnitCode(input.code ?? '');
@@ -178,7 +246,9 @@ export function validateCustomUnitInput(
   const builtInExists =
     PRODUCT_UNITS.some((u) => u.value.toLowerCase() === code) ||
     MEASURE_UNITS.some((u) => u.value.toLowerCase() === code);
-  const customExists = existingCustomUnits.some((u) => u.code.toLowerCase() === code);
+  const customExists = existingCustomUnits.some(
+    (u) => u.id !== ignoreUnitId && u.code.toLowerCase() === code
+  );
 
   if (code && (builtInExists || customExists)) {
     errors.push(`A unidade "${code}" já está cadastrada.`);
@@ -211,9 +281,37 @@ export function mergeUnitOptions(
   return options;
 }
 
+/** Valida criação ou renomeação de categoria armazenada na coleção `/categories`. */
+export function validateCategoryInput(
+  input: ProductCategoryInput,
+  existingCategories: ReadonlyArray<ProductCategory> = [],
+  ignoreCategoryId?: string
+): { valid: boolean; errors: string[]; sanitized: { name: string } } {
+  const errors: string[] = [];
+  const name = (input.name ?? '').trim().slice(0, BLUEPRINT_LIMITS.PRODUCT_CATEGORY_MAX);
+
+  if (!name) {
+    errors.push('Informe o nome da categoria.');
+  } else {
+    const duplicated = existingCategories.some(
+      (cat) => cat.id !== ignoreCategoryId && cat.name.trim().toLowerCase() === name.toLowerCase()
+    );
+    if (duplicated) {
+      errors.push(`A categoria "${name}" já existe.`);
+    }
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    sanitized: { name },
+  };
+}
+
+/** Coleta categorias únicas a partir dos produtos cadastrados e das categorias gravadas no banco. */
 export function collectProductCategories(
   products: ReadonlyArray<Pick<Product, 'category'>>,
-  extraCategories: ReadonlyArray<string> = []
+  extraCategories: ReadonlyArray<string | Pick<ProductCategory, 'name'>> = []
 ): string[] {
   const set = new Set<string>();
   for (const p of products) {
@@ -221,10 +319,105 @@ export function collectProductCategories(
     if (trimmed) set.add(trimmed);
   }
   for (const extra of extraCategories) {
-    const trimmed = extra.trim();
+    const raw = typeof extra === 'string' ? extra : extra.name;
+    const trimmed = raw.trim();
     if (trimmed) set.add(trimmed);
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+}
+
+/** Normaliza um nome ou sigla livre para um código seguro de forma de pagamento (ex.: `vale_refeicao`). */
+export function normalizePaymentMethodCode(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[\s./]+/g, '_')
+    .replace(/[^a-z0-9_-]/g, '')
+    .replace(/^[_-]+|[_-]+$/g, '')
+    .slice(0, BLUEPRINT_LIMITS.PAYMENT_METHOD_CODE_MAX);
+}
+
+/** Verifica se o código de forma de pagamento atende ao contrato do Firestore. */
+export function isValidPaymentMethodCode(code: string): boolean {
+  if (typeof code !== 'string') return false;
+  const trimmed = code.trim();
+  return (
+    trimmed.length >= 1 &&
+    trimmed.length <= BLUEPRINT_LIMITS.PAYMENT_METHOD_CODE_MAX &&
+    BLUEPRINT_LIMITS.PAYMENT_METHOD_CODE_PATTERN.test(trimmed)
+  );
+}
+
+/** Valida cadastro ou edição de uma forma de pagamento dinâmica no banco da empresa. */
+export function validatePaymentMethodInput(
+  input: WorkspacePaymentMethodInput,
+  existingMethods: ReadonlyArray<WorkspacePaymentMethod> = [],
+  ignoreMethodId?: string
+): { valid: boolean; errors: string[]; sanitized: { code: string; label: string; active: boolean } } {
+  const errors: string[] = [];
+  const label = (input.label ?? '').trim().slice(0, BLUEPRINT_LIMITS.PAYMENT_METHOD_LABEL_MAX);
+  const rawCode = (input.code ?? '').trim() || label;
+  const code = normalizePaymentMethodCode(rawCode);
+  const active = input.active !== false;
+
+  if (!label) {
+    errors.push('Informe o nome da forma de pagamento (ex.: Pix, Cartão de Crédito).');
+  }
+  if (!isValidPaymentMethodCode(code)) {
+    errors.push('Informe um código válido usando letras minúsculas, números, _ ou -.');
+  }
+  if (
+    code &&
+    existingMethods.some((m) => m.id !== ignoreMethodId && m.code.trim().toLowerCase() === code)
+  ) {
+    errors.push(`Já existe uma forma de pagamento com o código "${code}".`);
+  }
+  if (
+    label &&
+    existingMethods.some((m) => m.id !== ignoreMethodId && m.label.trim().toLowerCase() === label.toLowerCase())
+  ) {
+    errors.push(`A forma de pagamento "${label}" já está cadastrada.`);
+  }
+
+  return {
+    valid: errors.length === 0,
+    errors,
+    sanitized: { code, label, active },
+  };
+}
+
+/** Mescla formas de pagamento do banco com contingência padrão caso o catálogo ainda não tenha sido importado. */
+export function mergePaymentMethodOptions(
+  dbMethods: ReadonlyArray<WorkspacePaymentMethod> = [],
+  includeInactive: boolean = false
+): Array<{ code: PaymentMethod; label: string; active: boolean }> {
+  if (dbMethods.length > 0) {
+    return dbMethods
+      .filter((m) => includeInactive || m.active)
+      .map((m) => ({
+        code: m.code,
+        label: m.label,
+        active: m.active,
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'));
+  }
+  return DEFAULT_PAYMENT_METHODS.map((m) => ({ ...m }));
+}
+
+/** Resolve o rótulo amigável de uma forma de pagamento priorizando os registros editáveis do banco. */
+export function getPaymentMethodLabel(
+  code: string,
+  dbMethods: ReadonlyArray<Pick<WorkspacePaymentMethod, 'code' | 'label'>> = []
+): string {
+  const normalized = (code ?? '').trim().toLowerCase();
+  if (!normalized) return 'Outro';
+  const fromDb = dbMethods.find((m) => m.code.trim().toLowerCase() === normalized);
+  if (fromDb && fromDb.label.trim()) {
+    return fromDb.label.trim();
+  }
+  return PAYMENT_METHOD_LABELS[normalized] ?? code;
 }
 
 export function isValidMeasureUnit(unit: string): unit is MeasureUnit {
@@ -949,7 +1142,10 @@ export function validateCustomerInput(input: CustomerInput): { valid: boolean; e
   };
 }
 
-export function validateSaleInput(input: SaleInput): {
+export function validateSaleInput(
+  input: SaleInput,
+  allowedPaymentMethods?: ReadonlyArray<Pick<WorkspacePaymentMethod, 'code' | 'active'>>
+): {
   valid: boolean;
   errors: string[];
   grossTotalCents: number;
@@ -1014,8 +1210,16 @@ export function validateSaleInput(input: SaleInput): {
     }
   }
 
-  if (input.cashPayment && !VALID_PAYMENT_METHODS.includes(input.cashPayment.method)) {
-    errors.push('Selecione uma forma de pagamento válida para a venda à vista.');
+  if (input.cashPayment) {
+    const methodCode = input.cashPayment.method;
+    const isCodeValid = isValidPaymentMethodCode(methodCode);
+    const hasConfigured = Boolean(allowedPaymentMethods && allowedPaymentMethods.length > 0);
+    const isAllowed = hasConfigured
+      ? allowedPaymentMethods!.some((m) => m.active && m.code === methodCode)
+      : VALID_PAYMENT_METHODS.includes(methodCode);
+    if (!isCodeValid || !isAllowed) {
+      errors.push('Selecione uma forma de pagamento válida para a venda à vista.');
+    }
   }
 
   return {
@@ -1033,10 +1237,14 @@ export function buildCashSalePaymentNotes(saleNotes: string): string {
   return `Venda à vista — ${trimmed}`.slice(0, BLUEPRINT_LIMITS.PAYMENT_NOTES_MAX);
 }
 
-export function validatePaymentInput(input: PaymentInput): { valid: boolean; errors: string[]; sanitized: PaymentInput } {
+export function validatePaymentInput(
+  input: PaymentInput,
+  allowedPaymentMethods?: ReadonlyArray<Pick<WorkspacePaymentMethod, 'code' | 'active'>>
+): { valid: boolean; errors: string[]; sanitized: PaymentInput } {
   const errors: string[] = [];
   const amountCents = Math.round(input.amountCents);
   const notes = input.notes.trim().slice(0, BLUEPRINT_LIMITS.PAYMENT_NOTES_MAX);
+  const method = input.method.trim();
 
   if (!input.customerId || !BLUEPRINT_LIMITS.ID_PATTERN.test(input.customerId)) {
     errors.push('Selecione um cliente válido.');
@@ -1047,6 +1255,15 @@ export function validatePaymentInput(input: PaymentInput): { valid: boolean; err
   if (!BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(input.paymentDate)) {
     errors.push('Data do pagamento inválida.');
   }
+  if (!isValidPaymentMethodCode(method)) {
+    errors.push('Selecione uma forma de pagamento válida.');
+  } else if (
+    allowedPaymentMethods &&
+    allowedPaymentMethods.length > 0 &&
+    !allowedPaymentMethods.some((m) => m.active && m.code === method)
+  ) {
+    errors.push('A forma de pagamento selecionada não está ativa.');
+  }
 
   return {
     valid: errors.length === 0,
@@ -1055,7 +1272,7 @@ export function validatePaymentInput(input: PaymentInput): { valid: boolean; err
       customerId: input.customerId,
       amountCents,
       paymentDate: input.paymentDate,
-      method: input.method,
+      method,
       notes,
     },
   };
@@ -1231,7 +1448,8 @@ export function buildCustomerStatement(
   saleItems: SaleItem[],
   payments: Payment[],
   todayIso: string = getTodayISODate(),
-  generatedAtIso: string = new Date().toISOString()
+  generatedAtIso: string = new Date().toISOString(),
+  paymentMethods: ReadonlyArray<Pick<WorkspacePaymentMethod, 'code' | 'label'>> = []
 ): CustomerStatement {
   const [summary] = computeCustomerBalances([customer], sales, saleItems, payments, todayIso);
 
@@ -1296,7 +1514,7 @@ export function buildCustomerStatement(
       date: payment.paymentDate,
       kind: 'payment',
       referenceId: payment.id,
-      description: `Pagamento recebido (${PAYMENT_METHOD_LABELS[payment.method]})`,
+      description: `Pagamento recebido (${getPaymentMethodLabel(payment.method, paymentMethods)})`,
       details: payment.notes || 'Abatimento de saldo devedor',
       debitCents: 0,
       creditCents: payment.amountCents,

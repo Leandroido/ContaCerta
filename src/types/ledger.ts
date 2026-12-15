@@ -26,14 +26,62 @@ export interface CustomUnit {
   updatedAtMs: number;
 }
 
-/** Dados de entrada para criação de uma nova unidade personalizada. */
+/** Dados de entrada para criação ou edição de uma unidade personalizada. */
 export interface CustomUnitInput {
   code: string;
   label?: string;
 }
 
-/** Formas de pagamento aceitas nos recebimentos e vendas à vista. */
-export type PaymentMethod = 'dinheiro' | 'pix' | 'cartao' | 'transferencia' | 'outro';
+/** Categoria de produto configurável no banco de dados da empresa. */
+export interface ProductCategory {
+  id: string;
+  ownerId: string;
+  name: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+/** Dados de entrada para criação ou renomeação de categoria de produto. */
+export interface ProductCategoryInput {
+  name: string;
+}
+
+/** Formas de pagamento padrão (permite extensão dinâmica com códigos armazenados no banco). */
+export type PaymentMethod = 'dinheiro' | 'pix' | 'cartao' | 'transferencia' | 'outro' | (string & {});
+
+/** Forma de pagamento configurável armazenada no banco de dados da empresa. */
+export interface WorkspacePaymentMethod {
+  id: string;
+  ownerId: string;
+  code: string;
+  label: string;
+  active: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+/** Dados de entrada para criação ou edição de forma de pagamento. */
+export interface WorkspacePaymentMethodInput {
+  code: string;
+  label: string;
+  active?: boolean;
+}
+
+/** Administrador Master cadastrado dinamicamente na coleção global de governança. */
+export interface PlatformAdmin {
+  id: string;
+  ownerId: string;
+  email: string;
+  label: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+/** Dados de entrada para cadastro ou edição de administrador Master no banco. */
+export interface PlatformAdminInput {
+  email: string;
+  label?: string;
+}
 
 /** Situação da venda no livro-razão (`open` = ativa, `cancelled` = cancelada sem impacto financeiro). */
 export type SaleStatus = 'open' | 'cancelled';

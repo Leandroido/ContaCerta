@@ -34,7 +34,9 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
       'match /workspaces/{workspaceId}',
       'match /branding/{brandingId}',
       'match /members/{memberUid}',
+      'match /categories/{categoryId}',
       'match /customUnits/{unitId}',
+      'match /paymentMethods/{methodId}',
       'match /products/{productId}',
       'match /ingredients/{ingredientId}',
       'match /ingredientPriceHistory/{entryId}',
@@ -45,10 +47,11 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
       'match /saleItems/{itemId}',
       'match /payments/{paymentId}',
       'match /errorLogs/{logId}',
+      'match /platformAdmins/{adminId}',
       'match /workspaceInvites/{inviteId}',
       'match /users/{userId}/memberships/{workspaceId}',
     ];
-    assert.ok(Object.keys(blueprint.firestore).length >= 16);
+    assert.ok(Object.keys(blueprint.firestore).length >= 19);
     for (const matcher of requiredMatchers) {
       assert.ok(rulesContent.includes(matcher), `Matcher ausente em firestore.rules: ${matcher}`);
     }
@@ -89,6 +92,10 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
     assert.match(rulesContent, /'showInSales'/);
     assert.match(rulesContent, /\['showInSales', 'updatedAt'\]/);
     assert.match(rulesContent, /function isValidCustomUnit\(/);
+    assert.match(rulesContent, /function isValidProductCategory\(/);
+    assert.match(rulesContent, /function isValidWorkspacePaymentMethod\(/);
+    assert.match(rulesContent, /function isValidPlatformAdmin\(/);
+    assert.match(rulesContent, /function isValidPaymentMethodCode\(/);
     assert.match(rulesContent, /'unitPriceCents', 'costPriceCents', 'updatedAt'/);
     assert.match(rulesContent, /'name', 'pixKey', 'updatedAt'/);
     assert.match(rulesContent, /getAfter\(/);

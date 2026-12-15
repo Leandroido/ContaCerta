@@ -294,6 +294,7 @@ function AuthenticatedWorkspace() {
               loading={ledger.loading}
               canEdit={canEditActiveWorkspace}
               products={ledger.products}
+              categories={ledger.categories}
               customUnits={ledger.customUnits}
               ingredients={ledger.ingredients}
               ingredientPriceHistory={ledger.ingredientPriceHistory}
@@ -304,6 +305,7 @@ function AuthenticatedWorkspace() {
               onToggleActive={ledger.toggleProductActive}
               onToggleShowInSales={ledger.toggleProductShowInSales}
               onDeleteProduct={ledger.deleteProduct}
+              onCreateCategory={ledger.createCategory}
               onCreateCustomUnit={ledger.createCustomUnit}
               onCreateIngredient={ledger.createIngredient}
               onUpdateIngredient={ledger.updateIngredient}
@@ -334,6 +336,7 @@ function AuthenticatedWorkspace() {
               sales={ledger.sales}
               saleItems={ledger.saleItems}
               payments={ledger.payments}
+              paymentMethods={ledger.paymentMethods}
               onNewSale={(customerId) => setSaleModalState({ open: true, customerId })}
               onEditSale={(saleId) => setSaleModalState({ open: true, saleId })}
               onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
@@ -355,6 +358,7 @@ function AuthenticatedWorkspace() {
               sales={ledger.sales}
               saleItems={ledger.saleItems}
               payments={ledger.payments}
+              paymentMethods={ledger.paymentMethods}
               selectedCustomerId={reportCustomerId}
               onSelectCustomer={setReportCustomerId}
               onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
@@ -367,7 +371,13 @@ function AuthenticatedWorkspace() {
       {activeSection === 'team' && (
         <TeamAccessView
           currentUid={user.uid}
+          currentUserEmail={user.email ?? ''}
           isMaster={workspace.isMaster}
+          isBaseMaster={workspace.isBaseMaster}
+          platformAdmins={workspace.platformAdmins}
+          onCreatePlatformAdmin={workspace.createPlatformAdmin}
+          onUpdatePlatformAdmin={workspace.updatePlatformAdmin}
+          onDeletePlatformAdmin={workspace.deletePlatformAdmin}
           hasGmailAccess={hasGmailAccess}
           activeWorkspace={workspace.activeWorkspace}
           workspaceLogo={workspace.workspaceLogo}
@@ -379,7 +389,9 @@ function AuthenticatedWorkspace() {
           pendingInvites={workspace.pendingInvites}
           sentInvites={workspace.sentInvites}
           products={ledger.products}
+          categories={ledger.categories}
           customUnits={ledger.customUnits}
+          paymentMethods={ledger.paymentMethods}
           ingredients={ledger.ingredients}
           ingredientPriceHistory={ledger.ingredientPriceHistory}
           recipeItems={ledger.recipeItems}
@@ -391,6 +403,16 @@ function AuthenticatedWorkspace() {
           syncingHistory={ledger.syncingHistory}
           hasLargeHistory={ledger.hasLargeHistory}
           onRefreshHistory={ledger.refreshFullHistory}
+          onCreateCategory={ledger.createCategory}
+          onUpdateCategory={ledger.updateCategory}
+          onDeleteCategory={ledger.deleteCategory}
+          onCreateCustomUnit={ledger.createCustomUnit}
+          onUpdateCustomUnit={ledger.updateCustomUnit}
+          onDeleteCustomUnit={ledger.deleteCustomUnit}
+          onCreatePaymentMethod={ledger.createPaymentMethod}
+          onUpdatePaymentMethod={ledger.updatePaymentMethod}
+          onDeletePaymentMethod={ledger.deletePaymentMethod}
+          onInitializeDefaultCatalogs={ledger.initializeDefaultCatalogs}
           onSelectWorkspace={workspace.selectWorkspace}
           onCreateWorkspace={workspace.createWorkspace}
           onDeleteWorkspace={workspace.deleteWorkspace}
@@ -414,7 +436,9 @@ function AuthenticatedWorkspace() {
           onClose={() => setSaleModalState({ open: false })}
           balances={ledger.customerBalances}
           products={ledger.products}
+          categories={ledger.categories}
           customUnits={ledger.customUnits}
+          paymentMethods={ledger.paymentMethods}
           initialCustomerId={saleModalState.customerId}
           lastCustomerId={lastSaleCustomerId}
           editingSale={editingSale}
@@ -424,6 +448,7 @@ function AuthenticatedWorkspace() {
           onDeleteSale={ledger.deleteSaleWithItems}
           onCreateCustomer={ledger.createCustomer}
           onCreateProduct={ledger.createProduct}
+          onCreateCategory={ledger.createCategory}
           onCreateCustomUnit={ledger.createCustomUnit}
           onSaleCustomerUsed={setLastSaleCustomerId}
         />
@@ -434,6 +459,7 @@ function AuthenticatedWorkspace() {
           open={paymentModalState.open}
           onClose={() => setPaymentModalState({ open: false })}
           balances={ledger.customerBalances}
+          paymentMethods={ledger.paymentMethods}
           initialCustomerId={paymentModalState.customerId}
           onCreatePayment={ledger.createPayment}
         />

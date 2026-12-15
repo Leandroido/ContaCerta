@@ -697,7 +697,9 @@
         },
         "method": {
           "type": "string",
-          "enum": ["dinheiro", "pix", "cartao", "transferencia", "outro"]
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$"
         },
         "notes": {
           "type": "string",
@@ -806,6 +808,101 @@
         }
       },
       "required": ["ownerId", "code", "label", "createdAt", "updatedAt"]
+    },
+    "ProductCategory": {
+      "title": "ProductCategory",
+      "description": "Categoria de produto configurável e editável no espaço da empresa",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "createdAt", "updatedAt"]
+    },
+    "WorkspacePaymentMethod": {
+      "title": "WorkspacePaymentMethod",
+      "description": "Forma de pagamento dinâmica cadastrada no espaço da empresa",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "code", "label", "active", "createdAt", "updatedAt"]
+    },
+    "PlatformAdmin": {
+      "title": "PlatformAdmin",
+      "description": "Administrador Master cadastrado no banco para governança da plataforma",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "label": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "email", "label", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -825,9 +922,17 @@
       "schema": { "$ref": "#/entities/Product" },
       "description": "Produtos cadastrados no espaço da empresa"
     },
+    "/workspaces/{workspaceId}/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/ProductCategory" },
+      "description": "Categorias de produtos configuráveis da empresa"
+    },
     "/workspaces/{workspaceId}/customUnits/{unitId}": {
       "schema": { "$ref": "#/entities/CustomUnit" },
       "description": "Unidades de medida personalizadas da empresa"
+    },
+    "/workspaces/{workspaceId}/paymentMethods/{methodId}": {
+      "schema": { "$ref": "#/entities/WorkspacePaymentMethod" },
+      "description": "Formas de pagamento dinâmicas da empresa"
     },
     "/workspaces/{workspaceId}/ingredients/{ingredientId}": {
       "schema": { "$ref": "#/entities/Ingredient" },
@@ -864,6 +969,10 @@
     "/workspaces/{workspaceId}/errorLogs/{logId}": {
       "schema": { "$ref": "#/entities/WorkspaceErrorLog" },
       "description": "Log de erros do aplicativo por empresa (leitura e limpeza restritas a administradores/Master)"
+    },
+    "/platformAdmins/{adminId}": {
+      "schema": { "$ref": "#/entities/PlatformAdmin" },
+      "description": "Administradores Master cadastrados no banco da plataforma"
     },
     "/workspaceInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/WorkspaceInvite" },

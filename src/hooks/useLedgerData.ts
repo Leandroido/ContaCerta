@@ -40,14 +40,18 @@ import {
   computeCustomerBalances,
   computeKitPricingSummary,
   computeRecipeCostSummary,
+  DEFAULT_CATEGORY_NAMES,
+  DEFAULT_PAYMENT_METHODS,
   getTodayISODate,
   isValidKitPricingMode,
   isValidMeasureUnit,
+  validateCategoryInput,
   validateCustomerInput,
   validateCustomUnitInput,
   validateIngredientInput,
   validateKitLines,
   validatePaymentInput,
+  validatePaymentMethodInput,
   validateProductInput,
   validateRecipeLines,
   validateSaleInput,
@@ -72,12 +76,16 @@ import type {
   Payment,
   PaymentInput,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   ProductInput,
   RecipeItem,
   RecipeItemInput,
   Sale,
   SaleInput,
   SaleItem,
+  WorkspacePaymentMethod,
+  WorkspacePaymentMethodInput,
   WorkspaceRole,
 } from '@/src/types/ledger';
 
@@ -134,6 +142,30 @@ function mapCustomUnitDoc(d: QueryDocumentSnapshot<DocumentData>): CustomUnit {
     ownerId: String(data.ownerId ?? ''),
     code: String(data.code ?? '').trim(),
     label: String(data.label ?? data.code ?? '').trim(),
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+function mapCategoryDoc(d: QueryDocumentSnapshot<DocumentData>): ProductCategory {
+  const data = d.data();
+  return {
+    id: d.id,
+    ownerId: String(data.ownerId ?? ''),
+    name: String(data.name ?? '').trim(),
+    createdAtMs: timestampToMs(data.createdAt),
+    updatedAtMs: timestampToMs(data.updatedAt),
+  };
+}
+
+function mapPaymentMethodDoc(d: QueryDocumentSnapshot<DocumentData>): WorkspacePaymentMethod {
+  const data = d.data();
+  return {
+    id: d.id,
+    ownerId: String(data.ownerId ?? ''),
+    code: String(data.code ?? '').trim(),
+    label: String(data.label ?? data.code ?? '').trim(),
+    active: typeof data.active === 'boolean' ? data.active : true,
     createdAtMs: timestampToMs(data.createdAt),
     updatedAtMs: timestampToMs(data.updatedAt),
   };
@@ -293,6 +325,14 @@ function sortCustomUnits(list: CustomUnit[]): CustomUnit[] {
   return list.sort((a, b) => a.code.localeCompare(b.code, 'pt-BR', { sensitivity: 'base' }));
 }
 
+function sortCategories(list: ProductCategory[]): ProductCategory[] {
+  return list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+}
+
+function sortPaymentMethods(list: WorkspacePaymentMethod[]): WorkspacePaymentMethod[] {
+  return list.sort((a, b) => a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' }));
+}
+
 function sortIngredients(list: Ingredient[]): Ingredient[] {
   return list.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
 }
@@ -335,7 +375,9 @@ function sortPayments(list: Payment[]): Payment[] {
 
 type CollectionKey =
   | 'products'
+  | 'categories'
   | 'customUnits'
+  | 'paymentMethods'
   | 'ingredients'
   | 'ingredientPriceHistory'
   | 'recipeItems'
@@ -349,8 +391,9 @@ type CollectionKey =
  * Hook central de dados financeiros e operacionais da empresa ativa no Firestore.
  *
  * Responsabilidades:
- * - Assinatura paginada e em tempo real de produtos, unidades personalizadas, ingredientes,
- *   histórico de preços, receitas, kits, clientes, vendas, itens de venda e pagamentos.
+ * - Assinatura paginada e em tempo real de produtos, categorias, unidades personalizadas,
+ *   formas de pagamento, ingredientes, histórico de preços, receitas, kits, clientes, vendas,
+ *   itens de venda e pagamentos.
  * - Mutações atômicas em lote (`writeBatch`) com recálculo em cascata para receitas e kits.
  * - Proteção contra criação duplicada concorrente (deduplicação em voo) e ressincronização
  *   automática dos custos de kits ao carregar os dados.
@@ -361,7 +404,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   const canEdit = canEditWorkspaceData(activeRole);
 
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [customUnits, setCustomUnits] = useState<CustomUnit[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<WorkspacePaymentMethod[]>([]);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [ingredientPriceHistory, setIngredientPriceHistory] = useState<IngredientPriceHistoryEntry[]>([]);
   const [recipeItems, setRecipeItems] = useState<RecipeItem[]>([]);
@@ -376,7 +421,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   const [loadedFlags, setLoadedFlags] = useState<Record<CollectionKey, boolean>>({
     products: false,
+    categories: false,
     customUnits: false,
+    paymentMethods: false,
     ingredients: false,
     ingredientPriceHistory: false,
     recipeItems: false,
@@ -392,7 +439,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   const inFlightProductCreationsRef = useRef<Map<string, Promise<string>>>(new Map());
   const mapsRef = useRef({
     products: new Map<string, Product>(),
+    categories: new Map<string, ProductCategory>(),
     customUnits: new Map<string, CustomUnit>(),
+    paymentMethods: new Map<string, WorkspacePaymentMethod>(),
     ingredients: new Map<string, Ingredient>(),
     ingredientPriceHistory: new Map<string, IngredientPriceHistoryEntry>(),
     recipeItems: new Map<string, RecipeItem>(),
@@ -407,8 +456,16 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
     setProducts(sortProducts(Array.from(mapsRef.current.products.values())));
   }, []);
 
+  const emitCategories = useCallback(() => {
+    setCategories(sortCategories(Array.from(mapsRef.current.categories.values())));
+  }, []);
+
   const emitCustomUnits = useCallback(() => {
     setCustomUnits(sortCustomUnits(Array.from(mapsRef.current.customUnits.values())));
+  }, []);
+
+  const emitPaymentMethods = useCallback(() => {
+    setPaymentMethods(sortPaymentMethods(Array.from(mapsRef.current.paymentMethods.values())));
   }, []);
 
   const emitIngredients = useCallback(() => {
@@ -451,7 +508,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
     mapsRef.current = {
       products: new Map(),
+      categories: new Map(),
       customUnits: new Map(),
+      paymentMethods: new Map(),
       ingredients: new Map(),
       ingredientPriceHistory: new Map(),
       recipeItems: new Map(),
@@ -466,7 +525,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
     if (!authReady || !uid || !workspaceId) {
       setProducts([]);
+      setCategories([]);
       setCustomUnits([]);
+      setPaymentMethods([]);
       setIngredients([]);
       setIngredientPriceHistory([]);
       setRecipeItems([]);
@@ -477,7 +538,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       setPayments([]);
       setLoadedFlags({
         products: false,
+        categories: false,
         customUnits: false,
+        paymentMethods: false,
         ingredients: false,
         ingredientPriceHistory: false,
         recipeItems: false,
@@ -492,7 +555,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
     setLoadedFlags({
       products: false,
+      categories: false,
       customUnits: false,
+      paymentMethods: false,
       ingredients: false,
       ingredientPriceHistory: false,
       recipeItems: false,
@@ -672,11 +737,25 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
         emit: emitProducts,
       }),
       setupPagedSubscription({
+        collectionName: 'categories',
+        recentOrderField: 'updatedAt',
+        map: mapsRef.current.categories,
+        mapper: mapCategoryDoc,
+        emit: emitCategories,
+      }),
+      setupPagedSubscription({
         collectionName: 'customUnits',
         recentOrderField: 'updatedAt',
         map: mapsRef.current.customUnits,
         mapper: mapCustomUnitDoc,
         emit: emitCustomUnits,
+      }),
+      setupPagedSubscription({
+        collectionName: 'paymentMethods',
+        recentOrderField: 'updatedAt',
+        map: mapsRef.current.paymentMethods,
+        mapper: mapPaymentMethodDoc,
+        emit: emitPaymentMethods,
       }),
       setupPagedSubscription({
         collectionName: 'ingredients',
@@ -747,7 +826,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
     uid,
     workspaceId,
     emitProducts,
+    emitCategories,
     emitCustomUnits,
+    emitPaymentMethods,
     emitIngredients,
     emitIngredientPriceHistory,
     emitRecipeItems,
@@ -791,7 +872,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
       const [
         nextProducts,
+        nextCategories,
         nextCustomUnits,
+        nextPaymentMethods,
         nextIngredients,
         nextIngredientPriceHistory,
         nextRecipeItems,
@@ -802,7 +885,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
         nextPayments,
       ] = await Promise.all([
         fetchAllPagesFor('products', mapProductDoc),
+        fetchAllPagesFor('categories', mapCategoryDoc),
         fetchAllPagesFor('customUnits', mapCustomUnitDoc),
+        fetchAllPagesFor('paymentMethods', mapPaymentMethodDoc),
         fetchAllPagesFor('ingredients', mapIngredientDoc),
         fetchAllPagesFor('ingredientPriceHistory', mapIngredientPriceHistoryDoc),
         fetchAllPagesFor('recipeItems', mapRecipeItemDoc),
@@ -817,7 +902,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
       mapsRef.current = {
         products: nextProducts,
+        categories: nextCategories,
         customUnits: nextCustomUnits,
+        paymentMethods: nextPaymentMethods,
         ingredients: nextIngredients,
         ingredientPriceHistory: nextIngredientPriceHistory,
         recipeItems: nextRecipeItems,
@@ -828,7 +915,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
         payments: nextPayments,
       };
       emitProducts();
+      emitCategories();
       emitCustomUnits();
+      emitPaymentMethods();
       emitIngredients();
       emitIngredientPriceHistory();
       emitRecipeItems();
@@ -849,7 +938,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
     uid,
     workspaceId,
     emitProducts,
+    emitCategories,
     emitCustomUnits,
+    emitPaymentMethods,
     emitIngredients,
     emitIngredientPriceHistory,
     emitRecipeItems,
@@ -863,7 +954,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   const loading =
     Boolean(uid && workspaceId) &&
     (!loadedFlags.products ||
+      !loadedFlags.categories ||
       !loadedFlags.customUnits ||
+      !loadedFlags.paymentMethods ||
       !loadedFlags.ingredients ||
       !loadedFlags.ingredientPriceHistory ||
       !loadedFlags.recipeItems ||
@@ -876,7 +969,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   const syncingHistory = manualSyncing || tailSyncCount > 0;
   const hasLargeHistory =
     products.length >= FIRESTORE_PAGE_SIZE ||
+    categories.length >= FIRESTORE_PAGE_SIZE ||
     customUnits.length >= FIRESTORE_PAGE_SIZE ||
+    paymentMethods.length >= FIRESTORE_PAGE_SIZE ||
     ingredients.length >= FIRESTORE_PAGE_SIZE ||
     ingredientPriceHistory.length >= FIRESTORE_PAGE_SIZE ||
     recipeItems.length >= FIRESTORE_PAGE_SIZE ||
@@ -1175,6 +1270,472 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       return created;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, `${basePath}/customUnits/${ref.id}`);
+    }
+  }
+
+  /** Edita sigla/descrição de unidade personalizada no banco e propaga nova sigla para produtos/insumos/receitas vinculados. */
+  async function updateCustomUnit(unitId: string, input: CustomUnitInput): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.customUnits.get(unitId);
+    if (!existing) throw new Error('Unidade personalizada não encontrada.');
+
+    const check = validateCustomUnitInput(input, Array.from(mapsRef.current.customUnits.values()), unitId);
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    const oldCodeLower = existing.code.trim().toLowerCase();
+    const newCode = check.sanitized.code;
+    const codeChanged = oldCodeLower !== newCode.trim().toLowerCase();
+    const now = Date.now();
+
+    const ops: LedgerBatchOp[] = [
+      {
+        kind: 'update',
+        ref: doc(db, basePath, 'customUnits', unitId),
+        data: {
+          code: newCode,
+          label: check.sanitized.label,
+          updatedAt: serverTimestamp(),
+        },
+      },
+    ];
+
+    const updatedProductsLocal: Product[] = [];
+    const updatedIngredientsLocal: Ingredient[] = [];
+    const updatedRecipesLocal: RecipeItem[] = [];
+    const updatedKitItemsLocal: KitItem[] = [];
+
+    if (codeChanged) {
+      for (const prod of mapsRef.current.products.values()) {
+        if (prod.unit.trim().toLowerCase() === oldCodeLower) {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, basePath, 'products', prod.id),
+            data: { unit: newCode, updatedAt: serverTimestamp() },
+          });
+          updatedProductsLocal.push({ ...prod, unit: newCode, updatedAtMs: now });
+        }
+      }
+      for (const ing of mapsRef.current.ingredients.values()) {
+        if (ing.unit.trim().toLowerCase() === oldCodeLower) {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, basePath, 'ingredients', ing.id),
+            data: {
+              name: ing.name,
+              unit: newCode,
+              packageQuantity: ing.packageQuantity,
+              packagePriceCents: ing.packagePriceCents,
+              notes: ing.notes,
+              updatedAt: serverTimestamp(),
+            },
+          });
+          updatedIngredientsLocal.push({ ...ing, unit: newCode, updatedAtMs: now });
+        }
+      }
+      for (const rec of mapsRef.current.recipeItems.values()) {
+        if (rec.unit.trim().toLowerCase() === oldCodeLower) {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, basePath, 'recipeItems', rec.id),
+            data: {
+              ingredientId: rec.ingredientId,
+              ingredientNameSnapshot: rec.ingredientNameSnapshot,
+              quantity: rec.quantity,
+              unit: newCode,
+              updatedAt: serverTimestamp(),
+            },
+          });
+          updatedRecipesLocal.push({ ...rec, unit: newCode, updatedAtMs: now });
+        }
+      }
+      for (const ki of mapsRef.current.kitItems.values()) {
+        if (ki.componentUnitSnapshot.trim().toLowerCase() === oldCodeLower) {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, basePath, 'kitItems', ki.id),
+            data: {
+              componentProductId: ki.componentProductId,
+              componentProductNameSnapshot: ki.componentProductNameSnapshot,
+              componentUnitSnapshot: newCode,
+              quantity: ki.quantity,
+              updatedAt: serverTimestamp(),
+            },
+          });
+          updatedKitItemsLocal.push({ ...ki, componentUnitSnapshot: newCode, updatedAtMs: now });
+        }
+      }
+    }
+
+    try {
+      await commitChunkedOps(ops);
+      mapsRef.current.customUnits.set(unitId, {
+        ...existing,
+        code: newCode,
+        label: check.sanitized.label,
+        updatedAtMs: now,
+      });
+      for (const p of updatedProductsLocal) mapsRef.current.products.set(p.id, p);
+      for (const i of updatedIngredientsLocal) mapsRef.current.ingredients.set(i.id, i);
+      for (const r of updatedRecipesLocal) mapsRef.current.recipeItems.set(r.id, r);
+      for (const k of updatedKitItemsLocal) mapsRef.current.kitItems.set(k.id, k);
+      emitCustomUnits();
+      if (updatedProductsLocal.length > 0) emitProducts();
+      if (updatedIngredientsLocal.length > 0) emitIngredients();
+      if (updatedRecipesLocal.length > 0) emitRecipeItems();
+      if (updatedKitItemsLocal.length > 0) emitKitItems();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `${basePath}/customUnits/${unitId}`);
+    }
+  }
+
+  /** Exclui uma unidade personalizada caso não esteja vinculada a produtos, ingredientes ou receitas. */
+  async function deleteCustomUnit(unitId: string): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.customUnits.get(unitId);
+    if (!existing) return;
+
+    const codeLower = existing.code.trim().toLowerCase();
+    const usedInProducts = Array.from(mapsRef.current.products.values()).filter(
+      (p) => p.unit.trim().toLowerCase() === codeLower
+    ).length;
+    const usedInIngredients = Array.from(mapsRef.current.ingredients.values()).filter(
+      (i) => i.unit.trim().toLowerCase() === codeLower
+    ).length;
+    const usedInRecipes = Array.from(mapsRef.current.recipeItems.values()).filter(
+      (r) => r.unit.trim().toLowerCase() === codeLower
+    ).length;
+    if (usedInProducts > 0 || usedInIngredients > 0 || usedInRecipes > 0) {
+      throw new Error(
+        `A unidade "${existing.code}" está em uso em ${usedInProducts + usedInIngredients + usedInRecipes} registro(s). Altere esses itens antes de excluir.`
+      );
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    try {
+      await deleteDoc(doc(db, basePath, 'customUnits', unitId));
+      mapsRef.current.customUnits.delete(unitId);
+      emitCustomUnits();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${basePath}/customUnits/${unitId}`);
+    }
+  }
+
+  /** Cadastra uma nova categoria editável na coleção `/categories` da empresa. */
+  async function createCategory(input: ProductCategoryInput): Promise<ProductCategory> {
+    assertCanEdit();
+    const check = validateCategoryInput(input, Array.from(mapsRef.current.categories.values()));
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    const ref = doc(collection(db, basePath, 'categories'));
+    try {
+      await setDoc(ref, {
+        ownerId: uid,
+        name: check.sanitized.name,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const now = Date.now();
+      const created: ProductCategory = {
+        id: ref.id,
+        ownerId: uid!,
+        name: check.sanitized.name,
+        createdAtMs: now,
+        updatedAtMs: now,
+      };
+      mapsRef.current.categories.set(ref.id, created);
+      emitCategories();
+      return created;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `${basePath}/categories/${ref.id}`);
+    }
+  }
+
+  /** Renomeia uma categoria no banco e atualiza todos os produtos vinculados a ela em lote. */
+  async function updateCategory(categoryId: string, input: ProductCategoryInput): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.categories.get(categoryId);
+    if (!existing) throw new Error('Categoria não encontrada.');
+
+    const check = validateCategoryInput(input, Array.from(mapsRef.current.categories.values()), categoryId);
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    const oldNameLower = existing.name.trim().toLowerCase();
+    const nextName = check.sanitized.name;
+    const now = Date.now();
+
+    const ops: LedgerBatchOp[] = [
+      {
+        kind: 'update',
+        ref: doc(db, basePath, 'categories', categoryId),
+        data: {
+          name: nextName,
+          updatedAt: serverTimestamp(),
+        },
+      },
+    ];
+
+    const updatedProductsLocal: Product[] = [];
+    if (existing.name !== nextName) {
+      for (const prod of mapsRef.current.products.values()) {
+        if (prod.category.trim().toLowerCase() === oldNameLower) {
+          ops.push({
+            kind: 'update',
+            ref: doc(db, basePath, 'products', prod.id),
+            data: {
+              category: nextName,
+              updatedAt: serverTimestamp(),
+            },
+          });
+          updatedProductsLocal.push({
+            ...prod,
+            category: nextName,
+            updatedAtMs: now,
+          });
+        }
+      }
+    }
+
+    try {
+      await commitChunkedOps(ops);
+      mapsRef.current.categories.set(categoryId, {
+        ...existing,
+        name: nextName,
+        updatedAtMs: now,
+      });
+      for (const prod of updatedProductsLocal) {
+        mapsRef.current.products.set(prod.id, prod);
+      }
+      emitCategories();
+      if (updatedProductsLocal.length > 0) emitProducts();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `${basePath}/categories/${categoryId}`);
+    }
+  }
+
+  /** Exclui uma categoria do banco após garantir que nenhum produto depende dela. */
+  async function deleteCategory(categoryId: string): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.categories.get(categoryId);
+    if (!existing) return;
+
+    const nameLower = existing.name.trim().toLowerCase();
+    const usedCount = Array.from(mapsRef.current.products.values()).filter(
+      (p) => p.category.trim().toLowerCase() === nameLower
+    ).length;
+    if (usedCount > 0) {
+      throw new Error(
+        `Há ${usedCount} produto(s) vinculado(s) à categoria "${existing.name}". Renomeie ou mova esses produtos antes de excluir.`
+      );
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    try {
+      await deleteDoc(doc(db, basePath, 'categories', categoryId));
+      mapsRef.current.categories.delete(categoryId);
+      emitCategories();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${basePath}/categories/${categoryId}`);
+    }
+  }
+
+  /** Cria uma nova forma de pagamento dinâmica na coleção `/paymentMethods`. */
+  async function createPaymentMethod(input: WorkspacePaymentMethodInput): Promise<WorkspacePaymentMethod> {
+    assertCanEdit();
+    const check = validatePaymentMethodInput(input, Array.from(mapsRef.current.paymentMethods.values()));
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    const ref = doc(collection(db, basePath, 'paymentMethods'));
+    try {
+      await setDoc(ref, {
+        ownerId: uid,
+        code: check.sanitized.code,
+        label: check.sanitized.label,
+        active: check.sanitized.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      const now = Date.now();
+      const created: WorkspacePaymentMethod = {
+        id: ref.id,
+        ownerId: uid!,
+        code: check.sanitized.code,
+        label: check.sanitized.label,
+        active: check.sanitized.active,
+        createdAtMs: now,
+        updatedAtMs: now,
+      };
+      mapsRef.current.paymentMethods.set(ref.id, created);
+      emitPaymentMethods();
+      return created;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `${basePath}/paymentMethods/${ref.id}`);
+    }
+  }
+
+  /** Atualiza nome, status ou código de forma de pagamento no banco (preserva códigos já usados em pagamentos). */
+  async function updatePaymentMethod(methodId: string, input: WorkspacePaymentMethodInput): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.paymentMethods.get(methodId);
+    if (!existing) throw new Error('Forma de pagamento não encontrada.');
+
+    const check = validatePaymentMethodInput(
+      input,
+      Array.from(mapsRef.current.paymentMethods.values()),
+      methodId
+    );
+    if (!check.valid) {
+      throw new Error(check.errors[0]);
+    }
+
+    if (existing.code !== check.sanitized.code) {
+      const hasHistoricalPayments = Array.from(mapsRef.current.payments.values()).some(
+        (p) => p.method === existing.code
+      );
+      if (hasHistoricalPayments) {
+        throw new Error(
+          'O código desta forma de pagamento não pode ser alterado porque já existem pagamentos registrados com ele; edite apenas o nome de exibição.'
+        );
+      }
+    }
+
+    const basePath = `workspaces/${workspaceId}`;
+    try {
+      await updateDoc(doc(db, basePath, 'paymentMethods', methodId), {
+        code: check.sanitized.code,
+        label: check.sanitized.label,
+        active: check.sanitized.active,
+        updatedAt: serverTimestamp(),
+      });
+      mapsRef.current.paymentMethods.set(methodId, {
+        ...existing,
+        code: check.sanitized.code,
+        label: check.sanitized.label,
+        active: check.sanitized.active,
+        updatedAtMs: Date.now(),
+      });
+      emitPaymentMethods();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `${basePath}/paymentMethods/${methodId}`);
+    }
+  }
+
+  /** Exclui uma forma de pagamento dinâmica da coleção `/paymentMethods`. */
+  async function deletePaymentMethod(methodId: string): Promise<void> {
+    assertCanEdit();
+    const existing = mapsRef.current.paymentMethods.get(methodId);
+    if (!existing) return;
+
+    const basePath = `workspaces/${workspaceId}`;
+    try {
+      await deleteDoc(doc(db, basePath, 'paymentMethods', methodId));
+      mapsRef.current.paymentMethods.delete(methodId);
+      emitPaymentMethods();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `${basePath}/paymentMethods/${methodId}`);
+    }
+  }
+
+  /** Importa categorias existentes dos produtos + catálogos padrão para o banco de dados sob ação explícita do usuário. */
+  async function initializeDefaultCatalogs(): Promise<{ addedCategories: number; addedPaymentMethods: number }> {
+    assertCanEdit();
+    const basePath = `workspaces/${workspaceId}`;
+    const existingCatNames = new Set(
+      Array.from(mapsRef.current.categories.values()).map((c) => c.name.trim().toLowerCase())
+    );
+    const existingMethodCodes = new Set(
+      Array.from(mapsRef.current.paymentMethods.values()).map((m) => m.code.trim().toLowerCase())
+    );
+
+    const candidateCategories = new Set<string>(DEFAULT_CATEGORY_NAMES);
+    for (const prod of mapsRef.current.products.values()) {
+      const cat = prod.category.trim();
+      if (cat) candidateCategories.add(cat);
+    }
+
+    const ops: LedgerBatchOp[] = [];
+    const newCategoriesLocal: ProductCategory[] = [];
+    const newMethodsLocal: WorkspacePaymentMethod[] = [];
+    const now = Date.now();
+
+    for (const name of candidateCategories) {
+      const cleanName = name.trim().slice(0, BLUEPRINT_LIMITS.PRODUCT_CATEGORY_MAX);
+      if (!cleanName || existingCatNames.has(cleanName.toLowerCase())) continue;
+      existingCatNames.add(cleanName.toLowerCase());
+      const ref = doc(collection(db, basePath, 'categories'));
+      ops.push({
+        kind: 'set',
+        ref,
+        data: {
+          ownerId: uid,
+          name: cleanName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+      newCategoriesLocal.push({
+        id: ref.id,
+        ownerId: uid!,
+        name: cleanName,
+        createdAtMs: now,
+        updatedAtMs: now,
+      });
+    }
+
+    for (const defMethod of DEFAULT_PAYMENT_METHODS) {
+      if (existingMethodCodes.has(defMethod.code.toLowerCase())) continue;
+      existingMethodCodes.add(defMethod.code.toLowerCase());
+      const ref = doc(collection(db, basePath, 'paymentMethods'));
+      ops.push({
+        kind: 'set',
+        ref,
+        data: {
+          ownerId: uid,
+          code: defMethod.code,
+          label: defMethod.label,
+          active: defMethod.active,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        },
+      });
+      newMethodsLocal.push({
+        id: ref.id,
+        ownerId: uid!,
+        code: defMethod.code,
+        label: defMethod.label,
+        active: defMethod.active,
+        createdAtMs: now,
+        updatedAtMs: now,
+      });
+    }
+
+    if (ops.length === 0) {
+      return { addedCategories: 0, addedPaymentMethods: 0 };
+    }
+
+    try {
+      await commitChunkedOps(ops);
+      for (const c of newCategoriesLocal) mapsRef.current.categories.set(c.id, c);
+      for (const m of newMethodsLocal) mapsRef.current.paymentMethods.set(m.id, m);
+      if (newCategoriesLocal.length > 0) emitCategories();
+      if (newMethodsLocal.length > 0) emitPaymentMethods();
+      return {
+        addedCategories: newCategoriesLocal.length,
+        addedPaymentMethods: newMethodsLocal.length,
+      };
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, `${basePath}/catalogs`);
     }
   }
 
@@ -2593,7 +3154,8 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   async function createCreditSale(input: SaleInput): Promise<string> {
     assertCanEdit();
-    const check = validateSaleInput(input);
+    const configuredMethods = Array.from(mapsRef.current.paymentMethods.values());
+    const check = validateSaleInput(input, configuredMethods.length > 0 ? configuredMethods : undefined);
     if (!check.valid) throw new Error(check.errors[0]);
 
     const customer = await resolveCustomerForSale(input.customerId);
@@ -2672,7 +3234,8 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   async function updateCreditSale(saleId: string, input: SaleInput): Promise<void> {
     assertCanEdit();
-    const check = validateSaleInput(input);
+    const configuredMethods = Array.from(mapsRef.current.paymentMethods.values());
+    const check = validateSaleInput(input, configuredMethods.length > 0 ? configuredMethods : undefined);
     if (!check.valid) throw new Error(check.errors[0]);
 
     const existingSale = mapsRef.current.sales.get(saleId) ?? sales.find((s) => s.id === saleId);
@@ -2776,7 +3339,8 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   async function createPayment(input: PaymentInput): Promise<void> {
     assertCanEdit();
-    const check = validatePaymentInput(input);
+    const configuredMethods = Array.from(mapsRef.current.paymentMethods.values());
+    const check = validatePaymentInput(input, configuredMethods.length > 0 ? configuredMethods : undefined);
     if (!check.valid) throw new Error(check.errors[0]);
 
     const ref = doc(collection(db, 'workspaces', workspaceId!, 'payments'));
@@ -2982,7 +3546,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
     refreshFullHistory,
     canEdit,
     products,
+    categories,
     customUnits,
+    paymentMethods,
     ingredients,
     ingredientPriceHistory,
     recipeItems,
@@ -2992,7 +3558,16 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
     saleItems,
     payments,
     customerBalances,
+    createCategory,
+    updateCategory,
+    deleteCategory,
     createCustomUnit,
+    updateCustomUnit,
+    deleteCustomUnit,
+    createPaymentMethod,
+    updatePaymentMethod,
+    deletePaymentMethod,
+    initializeDefaultCatalogs,
     createProduct,
     updateProduct,
     saveProductWithRecipe,

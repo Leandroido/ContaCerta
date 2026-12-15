@@ -31,6 +31,8 @@ import type {
   KitPricingMode,
   MeasureUnit,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   RecipeItem,
   RecipeItemInput,
 } from '@/src/types/ledger';
@@ -55,12 +57,14 @@ interface KitModalProps {
   open: boolean;
   onClose: () => void;
   products: Product[];
+  categories?: ProductCategory[];
   customUnits: CustomUnit[];
   ingredients: Ingredient[];
   recipeItems: RecipeItem[];
   kitItems: KitItem[];
   editingKit: Product | null;
   duplicateFromKit?: Product | null;
+  onCreateCategory?: (input: ProductCategoryInput) => Promise<ProductCategory>;
   onCreateCustomUnit?: (input: CustomUnitInput) => Promise<CustomUnit>;
   onCreateIngredient?: (input: IngredientInput) => Promise<string>;
   onConvertToProduct?: (draft: ConvertKitToProductDraft) => void;
@@ -116,12 +120,14 @@ export function KitModal({
   open,
   onClose,
   products,
+  categories = [],
   customUnits,
   ingredients,
   recipeItems,
   kitItems,
   editingKit,
   duplicateFromKit = null,
+  onCreateCategory,
   onCreateCustomUnit,
   onCreateIngredient,
   onConvertToProduct,
@@ -154,7 +160,10 @@ export function KitModal({
 
   const unitOptions = useMemo(() => mergeUnitOptions(PRODUCT_UNITS, customUnits), [customUnits]);
   const measureUnitOptions = useMemo(() => mergeUnitOptions(MEASURE_UNITS, customUnits), [customUnits]);
-  const categoryOptions = useMemo(() => collectProductCategories(products, ['Kits']), [products]);
+  const categoryOptions = useMemo(
+    () => collectProductCategories(products, [...categories, 'Kits']),
+    [products, categories]
+  );
 
   useEffect(() => {
     if (!open) {
@@ -578,6 +587,7 @@ export function KitModal({
                   value={category}
                   onChange={setCategory}
                   categories={categoryOptions}
+                  onCreateCategory={onCreateCategory}
                   placeholder="Kits"
                   ariaLabel="Categoria do kit"
                 />

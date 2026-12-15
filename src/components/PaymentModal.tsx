@@ -1,30 +1,42 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
   centsToInputString,
   formatBRL,
   getTodayISODate,
+  mergePaymentMethodOptions,
   parseBRLToCents,
-  PAYMENT_METHOD_LABELS,
 } from '@/src/lib/ledger';
-import type { CustomerBalanceSummary, PaymentInput, PaymentMethod } from '@/src/types/ledger';
+import type {
+  CustomerBalanceSummary,
+  PaymentInput,
+  PaymentMethod,
+  WorkspacePaymentMethod,
+} from '@/src/types/ledger';
 
 interface PaymentModalProps {
   open: boolean;
   onClose: () => void;
   balances: CustomerBalanceSummary[];
+  paymentMethods?: WorkspacePaymentMethod[];
   initialCustomerId?: string;
   onCreatePayment: (input: PaymentInput) => Promise<void>;
 }
 
+/** Modal para registro de pagamentos e baixas parciais ou totais com formas de pagamento dinâmicas do banco. */
 export function PaymentModal({
   open,
   onClose,
   balances,
+  paymentMethods = [],
   initialCustomerId,
   onCreatePayment,
 }: PaymentModalProps) {
+  const paymentMethodOptions = useMemo(() => mergePaymentMethodOptions(paymentMethods), [paymentMethods]);
+  const defaultMethod: PaymentMethod =
+    paymentMethodOptions.find((m) => m.code === 'pix')?.code ?? paymentMethodOptions[0]?.code ?? 'pix';
+
   const defaultCust = initialCustomerId || balances.find((b) => b.balanceDueCents > 0)?.customer.id || balances[0]?.customer.id || '';
   const defaultSummary = balances.find((b) => b.customer.id === defaultCust);
 
@@ -33,7 +45,7 @@ export function PaymentModal({
     defaultSummary && defaultSummary.balanceDueCents > 0 ? centsToInputString(defaultSummary.balanceDueCents) : ''
   );
   const [paymentDate, setPaymentDate] = useState(getTodayISODate());
-  const [method, setMethod] = useState<PaymentMethod>('pix');
+  const [method, setMethod] = useState<PaymentMethod>(defaultMethod);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -165,9 +177,9 @@ export function PaymentModal({
               onChange={(e) => setMethod(e.target.value as PaymentMethod)}
               className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
             >
-              {(Object.keys(PAYMENT_METHOD_LABELS) as PaymentMethod[]).map((key) => (
-                <option key={key} value={key}>
-                  {PAYMENT_METHOD_LABELS[key]}
+              {paymentMethodOptions.map((option) => (
+                <option key={option.code} value={option.code}>
+                  {option.label}
                 </option>
               ))}
             </select>

@@ -25,7 +25,13 @@ import {
   triggerBlobDownload,
 } from '@/src/lib/reportExport';
 import { getCompanyInitials } from '@/src/lib/workspaceLogo';
-import type { CustomerBalanceSummary, Payment, Sale, SaleItem } from '@/src/types/ledger';
+import type {
+  CustomerBalanceSummary,
+  Payment,
+  Sale,
+  SaleItem,
+  WorkspacePaymentMethod,
+} from '@/src/types/ledger';
 
 interface CustomerDebtReportViewProps {
   loading: boolean;
@@ -37,6 +43,7 @@ interface CustomerDebtReportViewProps {
   sales: Sale[];
   saleItems: SaleItem[];
   payments: Payment[];
+  paymentMethods?: WorkspacePaymentMethod[];
   selectedCustomerId: string;
   onSelectCustomer: (customerId: string) => void;
   onRecordPayment: (customerId: string) => void;
@@ -66,6 +73,7 @@ export function CustomerDebtReportView({
   sales,
   saleItems,
   payments,
+  paymentMethods = [],
   selectedCustomerId,
   onSelectCustomer,
   onRecordPayment,
@@ -104,8 +112,16 @@ export function CustomerDebtReportView({
 
   const statement = useMemo(() => {
     if (!selectedCustomer) return null;
-    return buildCustomerStatement(selectedCustomer, sales, saleItems, payments, getTodayISODate());
-  }, [selectedCustomer, sales, saleItems, payments]);
+    return buildCustomerStatement(
+      selectedCustomer,
+      sales,
+      saleItems,
+      payments,
+      getTodayISODate(),
+      undefined,
+      paymentMethods
+    );
+  }, [selectedCustomer, sales, saleItems, payments, paymentMethods]);
 
   const receivableSales = useMemo(
     () => (statement ? getReceivableSales(statement) : []),

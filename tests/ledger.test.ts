@@ -17,28 +17,37 @@ import {
   computeKitPricingSummary,
   computeRecipeCostSummary,
   convertQuantityBetweenUnits,
+  DEFAULT_CATEGORY_NAMES,
+  DEFAULT_PAYMENT_METHODS,
   filterCustomerBalancesByName,
   filterCustomerBalancesByQuery,
   formatBRL,
   formatDateBR,
   getFirstDayOfNextMonthISO,
   getGreetingByHour,
+  getPaymentMethodLabel,
   getReceivableSales,
   isAdminRole,
   isMasterEmail,
   isValidKitPricingMode,
   isValidMeasureUnit,
+  isValidPaymentMethodCode,
   KIT_PRICING_MODE_LABELS,
+  mergePaymentMethodOptions,
   mergeUnitOptions,
   normalizeCustomUnitCode,
+  normalizePaymentMethodCode,
   parseBRLToCents,
   PRODUCT_UNITS,
+  validateCategoryInput,
   validateCustomerInput,
   validateCustomUnitInput,
   validateIngredientInput,
   validateInviteEmail,
   validateKitLines,
   validatePaymentInput,
+  validatePaymentMethodInput,
+  validatePlatformAdminInput,
   validateProductInput,
   validateRecipeLines,
   validateSaleInput,
@@ -90,11 +99,14 @@ import type {
   IngredientPriceHistoryEntry,
   KitItem,
   Payment,
+  PlatformAdmin,
   Product,
+  ProductCategory,
   RecipeItem,
   Sale,
   SaleItem,
   Workspace,
+  WorkspacePaymentMethod,
 } from '../src/types/ledger.ts';
 
 describe('Controle de acesso, usuário Master e convites', () => {
@@ -2330,5 +2342,181 @@ describe('Unidade Grama, Preço R$ 0,00, Unidades Personalizadas e Visibilidade 
     assert.equal(runCount, 1, 'Executou apenas uma gravação mesmo com chamadas concorrentes');
   });
 });
+
+describe('Cadastros dinâmicos no banco de dados (categorias, unidades, pagamentos e admins Master)', () => {
+  it('valida categorias dinâmicas impedindo duplicidade e permitindo renomear o próprio registro', () => {
+    const existing: ProductCategory[] = [
+      { id: 'cat-1', ownerId: 'u1', name: 'Bolos', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'cat-2', ownerId: 'u1', name: 'Doces', createdAtMs: 1, updatedAtMs: 1 },
+    ];
+
+    assert.equal(validateCategoryInput({ name: '   ' }, existing).valid, false);
+    assert.equal(validateCategoryInput({ name: 'bolos' }, existing).valid, false);
+    assert.equal(validateCategoryInput({ name: 'Bolos' }, existing, 'cat-1').valid, true);
+    assert.equal(validateCategoryInput({ name: 'Salgados' }, existing).sanitized.name, 'Salgados');
+
+    const merged = collectProductCategories(
+      [{ category: 'Tortas' }, { category: 'Bolos' }],
+      existing
+    );
+    assert.deepEqual(merged, ['Bolos', 'Doces', 'Tortas']);
+    assert.ok(DEFAULT_CATEGORY_NAMES.includes('Geral'));
+  });
+
+  it('permite editar rótulo de unidade personalizada mantendo a mesma sigla via ignoreUnitId', () => {
+    const existing: CustomUnit[] = [
+      { id: 'u-dz', ownerId: 'u1', code: 'dz', label: 'Dúzia', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'u-bdj', ownerId: 'u1', code: 'bdj', label: 'Bandeja', createdAtMs: 1, updatedAtMs: 1 },
+    ];
+
+    assert.equal(validateCustomUnitInput({ code: 'dz', label: 'Dúzia (12 un)' }, existing).valid, false);
+    const editSelf = validateCustomUnitInput({ code: 'dz', label: 'Dúzia Especial' }, existing, 'u-dz');
+    assert.equal(editSelf.valid, true);
+    assert.equal(editSelf.sanitized.label, 'Dúzia Especial');
+
+    const collideOther = validateCustomUnitInput({ code: 'bdj', label: 'Bandeja' }, existing, 'u-dz');
+    assert.equal(collideOther.valid, false);
+  });
+
+  it('normaliza, valida, mescla e resolve formas de pagamento dinâmicas e seu uso em vendas e pagamentos', () => {
+    assert.equal(normalizePaymentMethodCode('Vale Alimentação / VR'), 'vale_alimentacao_vr');
+    assert.equal(isValidPaymentMethodCode('vale_alimentacao'), true);
+    assert.equal(isValidPaymentMethodCode('INVÁLIDO!'), false);
+
+    const methods: WorkspacePaymentMethod[] = [
+      { id: 'pm-1', ownerId: 'u1', code: 'pix', label: 'Pix Instantâneo', active: true, createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'pm-2', ownerId: 'u1', code: 'vale_alimentacao', label: 'Vale Alimentação', active: true, createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'pm-3', ownerId: 'u1', code: 'cheque', label: 'Cheque', active: false, createdAtMs: 1, updatedAtMs: 1 },
+    ];
+
+    assert.equal(validatePaymentMethodInput({ code: '', label: '' }, methods).valid, false);
+    assert.equal(validatePaymentMethodInput({ code: 'pix', label: 'Outro Pix' }, methods).valid, false);
+    assert.equal(
+      validatePaymentMethodInput({ code: 'pix', label: 'Pix QR Code' }, methods, 'pm-1').valid,
+      true
+    );
+
+    const activeOptions = mergePaymentMethodOptions(methods, false);
+    assert.deepEqual(
+      activeOptions.map((m) => m.code),
+      ['pix', 'vale_alimentacao']
+    );
+    const allOptions = mergePaymentMethodOptions(methods, true);
+    assert.equal(allOptions.length, 3);
+    assert.equal(mergePaymentMethodOptions([], false).length, DEFAULT_PAYMENT_METHODS.length);
+
+    assert.equal(getPaymentMethodLabel('pix', methods), 'Pix Instantâneo');
+    assert.equal(getPaymentMethodLabel('vale_alimentacao', methods), 'Vale Alimentação');
+    assert.equal(getPaymentMethodLabel('dinheiro', []), 'Dinheiro');
+
+    const customPaymentValid = validatePaymentInput(
+      {
+        customerId: 'c1',
+        amountCents: 2500,
+        paymentDate: '2026-06-15',
+        method: 'vale_alimentacao',
+        notes: 'Pago com VA',
+      },
+      methods
+    );
+    assert.equal(customPaymentValid.valid, true);
+
+    const inactivePaymentRejected = validatePaymentInput(
+      {
+        customerId: 'c1',
+        amountCents: 2500,
+        paymentDate: '2026-06-15',
+        method: 'cheque',
+        notes: '',
+      },
+      methods
+    );
+    assert.equal(inactivePaymentRejected.valid, false);
+
+    const cashSaleWithCustomMethod = validateSaleInput(
+      {
+        customerId: 'c1',
+        saleDate: '2026-06-15',
+        dueDate: '2026-06-15',
+        discountCents: 0,
+        notes: '',
+        items: [
+          {
+            productId: 'p1',
+            productNameSnapshot: 'Bolo',
+            unitSnapshot: 'un',
+            quantity: 1,
+            unitPriceCents: 5000,
+          },
+        ],
+        cashPayment: { method: 'vale_alimentacao' },
+      },
+      methods
+    );
+    assert.equal(cashSaleWithCustomMethod.valid, true);
+
+    const cashSaleWithInactiveMethod = validateSaleInput(
+      {
+        customerId: 'c1',
+        saleDate: '2026-06-15',
+        dueDate: '2026-06-15',
+        discountCents: 0,
+        notes: '',
+        items: [
+          {
+            productId: 'p1',
+            productNameSnapshot: 'Bolo',
+            unitSnapshot: 'un',
+            quantity: 1,
+            unitPriceCents: 5000,
+          },
+        ],
+        cashPayment: { method: 'cheque' },
+      },
+      methods
+    );
+    assert.equal(cashSaleWithInactiveMethod.valid, false);
+  });
+
+  it('reconhece e valida administradores Master cadastrados no banco de dados', () => {
+    const admins: PlatformAdmin[] = [
+      { id: 'adm-1', ownerId: 'u1', email: 'segundo.master@empresa.com', label: 'Sócio Operacional', createdAtMs: 1, updatedAtMs: 1 },
+    ];
+
+    assert.equal(isMasterEmail('segundo.master@empresa.com', admins.map((a) => a.email)), true);
+    assert.equal(isMasterEmail('comum@empresa.com', admins.map((a) => a.email)), false);
+
+    assert.equal(validatePlatformAdminInput({ email: 'segundo.master@empresa.com', label: 'Dup' }, admins).valid, false);
+    assert.equal(
+      validatePlatformAdminInput({ email: 'segundo.master@empresa.com', label: 'Sócio Atualizado' }, admins, 'adm-1').valid,
+      true
+    );
+    const created = validatePlatformAdminInput({ email: '  NOVO@EMPRESA.COM ', label: 'Diretor' }, admins);
+    assert.equal(created.valid, true);
+    assert.equal(created.sanitized.email, 'novo@empresa.com');
+  });
+
+  it('inclui seções de categorias e formas de pagamento no backup CSV completo', () => {
+    const csv = buildWorkspaceCsvBackup({
+      workspace: null,
+      products: [],
+      categories: [{ id: 'cat-1', ownerId: 'u1', name: 'Doces Finos', createdAtMs: 1, updatedAtMs: 1 }],
+      paymentMethods: [
+        { id: 'pm-1', ownerId: 'u1', code: 'vale_alimentacao', label: 'Vale Alimentação', active: true, createdAtMs: 1, updatedAtMs: 1 },
+      ],
+      customers: [],
+      sales: [],
+      saleItems: [],
+      payments: [],
+    });
+
+    assert.ok(csv.includes('[CATEGORIAS]'));
+    assert.ok(csv.includes('Doces Finos'));
+    assert.ok(csv.includes('[FORMAS_PAGAMENTO]'));
+    assert.ok(csv.includes('vale_alimentacao'));
+    assert.ok(csv.includes('Vale Alimentação'));
+  });
+});
+
 
 

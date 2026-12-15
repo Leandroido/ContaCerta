@@ -38,6 +38,8 @@ import type {
   KitPricingMode,
   MeasureUnit,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   ProductInput,
   RecipeItem,
   RecipeItemInput,
@@ -47,6 +49,7 @@ interface ProductsViewProps {
   loading: boolean;
   canEdit: boolean;
   products: Product[];
+  categories?: ProductCategory[];
   customUnits: CustomUnit[];
   ingredients: Ingredient[];
   ingredientPriceHistory: IngredientPriceHistoryEntry[];
@@ -76,6 +79,7 @@ interface ProductsViewProps {
   onToggleActive: (product: Product) => Promise<void>;
   onToggleShowInSales: (product: Product) => Promise<void>;
   onDeleteProduct: (productId: string) => Promise<void>;
+  onCreateCategory?: (input: ProductCategoryInput) => Promise<ProductCategory>;
   onCreateCustomUnit?: (input: CustomUnitInput) => Promise<CustomUnit>;
   onCreateIngredient: (input: IngredientInput) => Promise<string>;
   onUpdateIngredient: (
@@ -136,6 +140,7 @@ export function ProductsView({
   loading,
   canEdit,
   products,
+  categories = [],
   customUnits,
   ingredients,
   ingredientPriceHistory,
@@ -146,6 +151,7 @@ export function ProductsView({
   onToggleActive,
   onToggleShowInSales,
   onDeleteProduct,
+  onCreateCategory,
   onCreateCustomUnit,
   onCreateIngredient,
   onUpdateIngredient,
@@ -269,7 +275,10 @@ export function ProductsView({
   const productUnitOptions = useMemo(() => mergeUnitOptions(PRODUCT_UNITS, customUnits), [customUnits]);
   const measureUnitOptions = useMemo(() => mergeUnitOptions(MEASURE_UNITS, customUnits), [customUnits]);
 
-  const categories = useMemo(() => collectProductCategories(products), [products]);
+  const categoryOptions = useMemo(
+    () => collectProductCategories(products, categories),
+    [products, categories]
+  );
 
   const filteredProducts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -957,7 +966,7 @@ export function ProductsView({
                 className="flex-1 sm:flex-none min-h-[44px] sm:min-h-0 px-3 py-2 text-base sm:text-sm bg-white border border-slate-200 rounded-lg text-slate-700 focus:outline-none focus:ring-2 focus:ring-slate-900"
               >
                 <option value="all">Todas as categorias</option>
-                {categories.map((cat) => (
+                {categoryOptions.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
@@ -1617,7 +1626,8 @@ export function ProductsView({
                   <CategorySelectWithCreate
                     value={form.category}
                     onChange={(nextCategory) => setForm((f) => ({ ...f, category: nextCategory }))}
-                    categories={categories}
+                    categories={categoryOptions}
+                    onCreateCategory={onCreateCategory}
                     placeholder="Ex.: Confeitaria"
                     ariaLabel="Categoria do produto"
                   />
@@ -2513,12 +2523,14 @@ export function ProductsView({
             setDuplicatingKit(null);
           }}
           products={products}
+          categories={categories}
           customUnits={customUnits}
           ingredients={ingredients}
           recipeItems={recipeItems}
           kitItems={kitItems}
           editingKit={editingKit}
           duplicateFromKit={duplicatingKit}
+          onCreateCategory={onCreateCategory}
           onCreateCustomUnit={onCreateCustomUnit}
           onCreateIngredient={onCreateIngredient}
           onConvertToProduct={handleStartConvertKitToProduct}

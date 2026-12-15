@@ -10,11 +10,13 @@ import {
   Download,
   ImagePlus,
   Mail,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
   Send,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
   X,
@@ -33,7 +35,13 @@ import {
   GmailAuthRequiredError,
   sendGmailInviteEmail,
 } from '@/src/lib/gmail';
-import { BLUEPRINT_LIMITS, getTodayISODate, WORKSPACE_ROLE_LABELS } from '@/src/lib/ledger';
+import {
+  BLUEPRINT_LIMITS,
+  canEditWorkspaceData,
+  getTodayISODate,
+  normalizePaymentMethodCode,
+  WORKSPACE_ROLE_LABELS,
+} from '@/src/lib/ledger';
 import { triggerBlobDownload } from '@/src/lib/reportExport';
 import { getCompanyInitials, resizeLogoFileToDataUrl } from '@/src/lib/workspaceLogo';
 import type {
@@ -41,11 +49,16 @@ import type {
   AppErrorSource,
   Customer,
   CustomUnit,
+  CustomUnitInput,
   Ingredient,
   IngredientPriceHistoryEntry,
   KitItem,
   Payment,
+  PlatformAdmin,
+  PlatformAdminInput,
   Product,
+  ProductCategory,
+  ProductCategoryInput,
   RecipeItem,
   Sale,
   SaleItem,
@@ -53,12 +66,20 @@ import type {
   Workspace,
   WorkspaceInvite,
   WorkspaceMember,
+  WorkspacePaymentMethod,
+  WorkspacePaymentMethodInput,
   WorkspaceRole,
 } from '@/src/types/ledger';
 
 interface TeamAccessViewProps {
   currentUid: string;
+  currentUserEmail?: string;
   isMaster: boolean;
+  isBaseMaster?: boolean;
+  platformAdmins?: PlatformAdmin[];
+  onCreatePlatformAdmin?: (input: PlatformAdminInput) => Promise<void>;
+  onUpdatePlatformAdmin?: (adminId: string, input: PlatformAdminInput) => Promise<void>;
+  onDeletePlatformAdmin?: (adminId: string) => Promise<void>;
   hasGmailAccess: boolean;
   activeWorkspace: Workspace | null;
   workspaceLogo: string | null;
@@ -70,7 +91,9 @@ interface TeamAccessViewProps {
   pendingInvites: WorkspaceInvite[];
   sentInvites: WorkspaceInvite[];
   products: Product[];
+  categories?: ProductCategory[];
   customUnits?: CustomUnit[];
+  paymentMethods?: WorkspacePaymentMethod[];
   ingredients?: Ingredient[];
   ingredientPriceHistory?: IngredientPriceHistoryEntry[];
   recipeItems?: RecipeItem[];
@@ -82,6 +105,16 @@ interface TeamAccessViewProps {
   syncingHistory: boolean;
   hasLargeHistory: boolean;
   onRefreshHistory: () => Promise<void>;
+  onCreateCategory?: (input: ProductCategoryInput) => Promise<ProductCategory>;
+  onUpdateCategory?: (categoryId: string, input: ProductCategoryInput) => Promise<void>;
+  onDeleteCategory?: (categoryId: string) => Promise<void>;
+  onCreateCustomUnit?: (input: CustomUnitInput) => Promise<CustomUnit>;
+  onUpdateCustomUnit?: (unitId: string, input: CustomUnitInput) => Promise<void>;
+  onDeleteCustomUnit?: (unitId: string) => Promise<void>;
+  onCreatePaymentMethod?: (input: WorkspacePaymentMethodInput) => Promise<WorkspacePaymentMethod>;
+  onUpdatePaymentMethod?: (methodId: string, input: WorkspacePaymentMethodInput) => Promise<void>;
+  onDeletePaymentMethod?: (methodId: string) => Promise<void>;
+  onInitializeDefaultCatalogs?: () => Promise<unknown>;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (name: string, pixKey?: string) => Promise<string>;
   onDeleteWorkspace: (workspaceId: string) => Promise<void>;
@@ -105,7 +138,13 @@ interface TeamAccessViewProps {
  */
 export function TeamAccessView({
   currentUid,
+  currentUserEmail = '',
   isMaster,
+  isBaseMaster = false,
+  platformAdmins = [],
+  onCreatePlatformAdmin,
+  onUpdatePlatformAdmin,
+  onDeletePlatformAdmin,
   hasGmailAccess,
   activeWorkspace,
   workspaceLogo,
@@ -117,7 +156,9 @@ export function TeamAccessView({
   pendingInvites,
   sentInvites,
   products,
+  categories = [],
   customUnits = [],
+  paymentMethods = [],
   ingredients = [],
   ingredientPriceHistory = [],
   recipeItems = [],
@@ -129,6 +170,16 @@ export function TeamAccessView({
   syncingHistory,
   hasLargeHistory,
   onRefreshHistory,
+  onCreateCategory,
+  onUpdateCategory,
+  onDeleteCategory,
+  onCreateCustomUnit,
+  onUpdateCustomUnit,
+  onDeleteCustomUnit,
+  onCreatePaymentMethod,
+  onUpdatePaymentMethod,
+  onDeletePaymentMethod,
+  onInitializeDefaultCatalogs,
   onSelectWorkspace,
   onCreateWorkspace,
   onDeleteWorkspace,
@@ -145,6 +196,7 @@ export function TeamAccessView({
   onClearGmailAccess,
 }: TeamAccessViewProps) {
   const isAdmin = activeRole === 'admin';
+  const canEditCatalogs = canEditWorkspaceData(activeRole);
   const canManageCloudLogs = isAdmin || isMaster;
 
   const [newCompanyName, setNewCompanyName] = useState('');
@@ -188,6 +240,45 @@ export function TeamAccessView({
   const [copiedErrorLog, setCopiedErrorLog] = useState(false);
   const [clearingErrorLogs, setClearingErrorLogs] = useState(false);
   const [errorLogFeedback, setErrorLogFeedback] = useState<string | null>(null);
+
+  // Estado da gestão de Administradores Master no banco (/platformAdmins)
+  const [newAdminEmail, setNewAdminEmail] = useState('');
+  const [newAdminLabel, setNewAdminLabel] = useState('');
+  const [savingAdmin, setSavingAdmin] = useState(false);
+  const [editingAdminId, setEditingAdminId] = useState<string | null>(null);
+  const [editAdminEmail, setEditAdminEmail] = useState('');
+  const [editAdminLabel, setEditAdminLabel] = useState('');
+  const [confirmDeleteAdminId, setConfirmDeleteAdminId] = useState<string | null>(null);
+  const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Estado da gestão de Cadastros Auxiliares no banco (/categories, /customUnits, /paymentMethods)
+  const [catalogTab, setCatalogTab] = useState<'categories' | 'units' | 'paymentMethods'>('categories');
+  const [catalogFeedback, setCatalogFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [initializingCatalogs, setInitializingCatalogs] = useState(false);
+
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editCategoryName, setEditCategoryName] = useState('');
+  const [confirmDeleteCategoryId, setConfirmDeleteCategoryId] = useState<string | null>(null);
+
+  const [newUnitCode, setNewUnitCode] = useState('');
+  const [newUnitLabel, setNewUnitLabel] = useState('');
+  const [savingUnit, setSavingUnit] = useState(false);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [editUnitCode, setEditUnitCode] = useState('');
+  const [editUnitLabel, setEditUnitLabel] = useState('');
+  const [confirmDeleteUnitId, setConfirmDeleteUnitId] = useState<string | null>(null);
+
+  const [newPmLabel, setNewPmLabel] = useState('');
+  const [newPmCode, setNewPmCode] = useState('');
+  const [newPmActive, setNewPmActive] = useState(true);
+  const [savingPm, setSavingPm] = useState(false);
+  const [editingPmId, setEditingPmId] = useState<string | null>(null);
+  const [editPmLabel, setEditPmLabel] = useState('');
+  const [editPmCode, setEditPmCode] = useState('');
+  const [editPmActive, setEditPmActive] = useState(true);
+  const [confirmDeletePmId, setConfirmDeletePmId] = useState<string | null>(null);
 
   useEffect(() => {
     setLocalErrorLogs(readLocalErrorLogs());
@@ -365,7 +456,9 @@ export function TeamAccessView({
     const csv = buildWorkspaceCsvBackup({
       workspace: activeWorkspace,
       products,
+      categories,
       customUnits,
+      paymentMethods,
       ingredients,
       ingredientPriceHistory,
       recipeItems,
@@ -427,6 +520,274 @@ export function TeamAccessView({
     }
   }
 
+  /** Cria novo administrador Master no banco de dados. */
+  async function handleCreateAdminSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onCreatePlatformAdmin) return;
+    setAdminFeedback(null);
+    setSavingAdmin(true);
+    try {
+      await onCreatePlatformAdmin({ email: newAdminEmail, label: newAdminLabel });
+      setNewAdminEmail('');
+      setNewAdminLabel('');
+      setAdminFeedback({ type: 'success', text: 'Administrador Master salvo no banco de dados.' });
+    } catch (err) {
+      setAdminFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Não foi possível cadastrar o administrador Master.',
+      });
+    } finally {
+      setSavingAdmin(false);
+    }
+  }
+
+  /** Atualiza e-mail ou descrição de um administrador Master cadastrado no banco. */
+  async function handleSaveAdminEdit(adminId: string) {
+    if (!onUpdatePlatformAdmin) return;
+    setAdminFeedback(null);
+    setSavingAdmin(true);
+    try {
+      await onUpdatePlatformAdmin(adminId, { email: editAdminEmail, label: editAdminLabel });
+      setEditingAdminId(null);
+      setAdminFeedback({ type: 'success', text: 'Administrador Master atualizado.' });
+    } catch (err) {
+      setAdminFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Não foi possível atualizar o administrador Master.',
+      });
+    } finally {
+      setSavingAdmin(false);
+    }
+  }
+
+  /** Remove um administrador Master do banco de dados. */
+  async function handleDeleteAdmin(adminId: string) {
+    if (!onDeletePlatformAdmin) return;
+    setAdminFeedback(null);
+    setSavingAdmin(true);
+    try {
+      await onDeletePlatformAdmin(adminId);
+      setConfirmDeleteAdminId(null);
+      setAdminFeedback({ type: 'success', text: 'Administrador Master removido do banco de dados.' });
+    } catch (err) {
+      setAdminFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Não foi possível remover o administrador Master.',
+      });
+    } finally {
+      setSavingAdmin(false);
+    }
+  }
+
+  /** Importa categorias de produtos e formas de pagamento padrão para o banco desta empresa. */
+  async function handleImportDefaultCatalogs() {
+    if (!onInitializeDefaultCatalogs) return;
+    setCatalogFeedback(null);
+    setInitializingCatalogs(true);
+    try {
+      await onInitializeDefaultCatalogs();
+      setCatalogFeedback({
+        type: 'success',
+        text: 'Cadastros padrão sincronizados com o banco de dados da empresa.',
+      });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Não foi possível importar os cadastros padrão.',
+      });
+    } finally {
+      setInitializingCatalogs(false);
+    }
+  }
+
+  /** Cria uma categoria na coleção `/categories`. */
+  async function handleCreateCategorySubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onCreateCategory) return;
+    setCatalogFeedback(null);
+    setSavingCategory(true);
+    try {
+      const created = await onCreateCategory({ name: newCategoryName });
+      setNewCategoryName('');
+      setCatalogFeedback({ type: 'success', text: `Categoria "${created.name}" salva no banco.` });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao salvar categoria.',
+      });
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  /** Renomeia categoria existente no banco e propaga aos produtos vinculados. */
+  async function handleSaveCategoryEdit(categoryId: string) {
+    if (!onUpdateCategory) return;
+    setCatalogFeedback(null);
+    setSavingCategory(true);
+    try {
+      await onUpdateCategory(categoryId, { name: editCategoryName });
+      setEditingCategoryId(null);
+      setCatalogFeedback({ type: 'success', text: 'Categoria atualizada no banco e nos produtos vinculados.' });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao atualizar categoria.',
+      });
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  /** Exclui uma categoria não utilizada no banco. */
+  async function handleDeleteCategoryConfirm(categoryId: string) {
+    if (!onDeleteCategory) return;
+    setCatalogFeedback(null);
+    setSavingCategory(true);
+    try {
+      await onDeleteCategory(categoryId);
+      setConfirmDeleteCategoryId(null);
+      setCatalogFeedback({ type: 'success', text: 'Categoria excluída do banco de dados.' });
+    } catch (err) {
+      setConfirmDeleteCategoryId(null);
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao excluir categoria.',
+      });
+    } finally {
+      setSavingCategory(false);
+    }
+  }
+
+  /** Cria unidade de medida personalizada no banco da empresa. */
+  async function handleCreateUnitSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onCreateCustomUnit) return;
+    setCatalogFeedback(null);
+    setSavingUnit(true);
+    try {
+      const created = await onCreateCustomUnit({ code: newUnitCode, label: newUnitLabel });
+      setNewUnitCode('');
+      setNewUnitLabel('');
+      setCatalogFeedback({ type: 'success', text: `Unidade "${created.code}" cadastrada no banco.` });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao cadastrar unidade.',
+      });
+    } finally {
+      setSavingUnit(false);
+    }
+  }
+
+  /** Atualiza unidade personalizada e propaga nova sigla para os registros vinculados. */
+  async function handleSaveUnitEdit(unitId: string) {
+    if (!onUpdateCustomUnit) return;
+    setCatalogFeedback(null);
+    setSavingUnit(true);
+    try {
+      await onUpdateCustomUnit(unitId, { code: editUnitCode, label: editUnitLabel });
+      setEditingUnitId(null);
+      setCatalogFeedback({ type: 'success', text: 'Unidade atualizada no banco de dados.' });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao atualizar unidade.',
+      });
+    } finally {
+      setSavingUnit(false);
+    }
+  }
+
+  /** Exclui unidade personalizada quando não está em uso. */
+  async function handleDeleteUnitConfirm(unitId: string) {
+    if (!onDeleteCustomUnit) return;
+    setCatalogFeedback(null);
+    setSavingUnit(true);
+    try {
+      await onDeleteCustomUnit(unitId);
+      setConfirmDeleteUnitId(null);
+      setCatalogFeedback({ type: 'success', text: 'Unidade personalizada excluída.' });
+    } catch (err) {
+      setConfirmDeleteUnitId(null);
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao excluir unidade.',
+      });
+    } finally {
+      setSavingUnit(false);
+    }
+  }
+
+  /** Cria uma forma de pagamento dinâmica no banco da empresa. */
+  async function handleCreatePmSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!onCreatePaymentMethod) return;
+    setCatalogFeedback(null);
+    setSavingPm(true);
+    try {
+      const created = await onCreatePaymentMethod({
+        label: newPmLabel,
+        code: newPmCode || normalizePaymentMethodCode(newPmLabel),
+        active: newPmActive,
+      });
+      setNewPmLabel('');
+      setNewPmCode('');
+      setNewPmActive(true);
+      setCatalogFeedback({ type: 'success', text: `Forma de pagamento "${created.label}" salva no banco.` });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao cadastrar forma de pagamento.',
+      });
+    } finally {
+      setSavingPm(false);
+    }
+  }
+
+  /** Salva edição de uma forma de pagamento no banco. */
+  async function handleSavePmEdit(methodId: string) {
+    if (!onUpdatePaymentMethod) return;
+    setCatalogFeedback(null);
+    setSavingPm(true);
+    try {
+      await onUpdatePaymentMethod(methodId, {
+        label: editPmLabel,
+        code: editPmCode,
+        active: editPmActive,
+      });
+      setEditingPmId(null);
+      setCatalogFeedback({ type: 'success', text: 'Forma de pagamento atualizada.' });
+    } catch (err) {
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao atualizar forma de pagamento.',
+      });
+    } finally {
+      setSavingPm(false);
+    }
+  }
+
+  /** Exclui uma forma de pagamento sem pagamentos vinculados. */
+  async function handleDeletePmConfirm(methodId: string) {
+    if (!onDeletePaymentMethod) return;
+    setCatalogFeedback(null);
+    setSavingPm(true);
+    try {
+      await onDeletePaymentMethod(methodId);
+      setConfirmDeletePmId(null);
+      setCatalogFeedback({ type: 'success', text: 'Forma de pagamento excluída do banco.' });
+    } catch (err) {
+      setConfirmDeletePmId(null);
+      setCatalogFeedback({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Erro ao excluir forma de pagamento.',
+      });
+    } finally {
+      setSavingPm(false);
+    }
+  }
+
   const SOURCE_LABELS: Record<AppErrorSource, string> = {
     firestore: 'Banco de dados',
     runtime: 'Execução',
@@ -452,7 +813,8 @@ export function TeamAccessView({
             <div className="space-y-1 text-sm">
               <p className="font-semibold text-slate-900">Conta Master ativa</p>
               <p className="text-slate-600">
-                Você está conectado como usuário Master (<span className="font-mono text-xs">leandrocarvalhojulio@gmail.com</span>).
+                Você está conectado como usuário Master (
+                <span className="font-mono text-xs">{currentUserEmail || 'usuário autenticado'}</span>).
                 Crie empresas abaixo quando desejar e convide os usuários autorizados por e-mail Google.
               </p>
             </div>
@@ -571,6 +933,175 @@ export function TeamAccessView({
               </div>
             </div>
           )}
+
+          {/* Administradores Master adicionais salvos no Firestore (/platformAdmins) */}
+          <div className="pt-4 border-t border-slate-100 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Administradores Master no Banco ({platformAdmins.length})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Adicione, edite ou remova contas com acesso Master global armazenadas no banco de dados.
+                </p>
+              </div>
+            </div>
+
+            {adminFeedback && (
+              <div
+                className={`p-2.5 text-xs rounded-lg border ${
+                  adminFeedback.type === 'error'
+                    ? 'text-red-800 bg-red-50 border-red-200'
+                    : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+                }`}
+              >
+                {adminFeedback.text}
+              </div>
+            )}
+
+            {isBaseMaster && onCreatePlatformAdmin && (
+              <form onSubmit={handleCreateAdminSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="email"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.EMAIL_MAX}
+                  value={newAdminEmail}
+                  onChange={(e) => setNewAdminEmail(e.target.value)}
+                  placeholder="E-mail Google do administrador Master"
+                  className="sm:col-span-5 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <input
+                  type="text"
+                  maxLength={BLUEPRINT_LIMITS.PLATFORM_ADMIN_LABEL_MAX}
+                  value={newAdminLabel}
+                  onChange={(e) => setNewAdminLabel(e.target.value)}
+                  placeholder="Nome ou observação (opcional)"
+                  className="sm:col-span-5 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={savingAdmin}
+                  className="sm:col-span-2 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Adicionar
+                </button>
+              </form>
+            )}
+
+            {platformAdmins.length === 0 ? (
+              <p className="text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg p-3">
+                Nenhum administrador Master adicional cadastrado no banco até o momento.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {platformAdmins.map((admin) => {
+                  const isEditingThis = editingAdminId === admin.id;
+                  const isDeletingThis = confirmDeleteAdminId === admin.id;
+                  return (
+                    <div
+                      key={admin.id}
+                      className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm"
+                    >
+                      {isEditingThis ? (
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                          <input
+                            type="email"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.EMAIL_MAX}
+                            value={editAdminEmail}
+                            onChange={(e) => setEditAdminEmail(e.target.value)}
+                            className="sm:col-span-5 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            maxLength={BLUEPRINT_LIMITS.PLATFORM_ADMIN_LABEL_MAX}
+                            value={editAdminLabel}
+                            onChange={(e) => setEditAdminLabel(e.target.value)}
+                            placeholder="Descrição"
+                            className="sm:col-span-4 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg"
+                          />
+                          <div className="sm:col-span-3 flex items-center gap-1.5 justify-end">
+                            <button
+                              type="button"
+                              disabled={savingAdmin}
+                              onClick={() => void handleSaveAdminEdit(admin.id)}
+                              className="min-h-[34px] px-2.5 text-xs font-medium text-white bg-slate-900 rounded-lg"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingAdminId(null)}
+                              className="min-h-[34px] px-2.5 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <p className="font-mono text-xs font-medium text-slate-900 truncate">{admin.email}</p>
+                            {admin.label && <p className="text-xs text-slate-500 truncate">{admin.label}</p>}
+                          </div>
+                          {isBaseMaster && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isDeletingThis ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingAdmin}
+                                    onClick={() => void handleDeleteAdmin(admin.id)}
+                                    className="min-h-[34px] px-2.5 text-xs font-medium text-white bg-red-700 rounded-lg"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteAdminId(null)}
+                                    className="min-h-[34px] px-2.5 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setAdminFeedback(null);
+                                      setEditingAdminId(admin.id);
+                                      setEditAdminEmail(admin.email);
+                                      setEditAdminLabel(admin.label);
+                                    }}
+                                    aria-label={`Editar administrador ${admin.email}`}
+                                    className="min-h-[34px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteAdminId(admin.id)}
+                                    aria-label={`Remover administrador ${admin.email}`}
+                                    className="min-h-[34px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -1073,6 +1604,552 @@ export function TeamAccessView({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* Cadastros Auxiliares no Banco de Dados (Categorias, Unidades e Formas de Pagamento) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <h2 className="text-base font-semibold text-slate-900">Cadastros Auxiliares no Banco de Dados</h2>
+            <p className="text-xs text-slate-500">
+              Edite ou exclua categorias de produtos, unidades de medida personalizadas e formas de pagamento direto no banco da empresa.
+            </p>
+          </div>
+          {canEditCatalogs && onInitializeDefaultCatalogs && (
+            <button
+              type="button"
+              disabled={initializingCatalogs}
+              onClick={() => void handleImportDefaultCatalogs()}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60 shrink-0"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {initializingCatalogs ? 'Importando...' : 'Importar padrões para o banco'}
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto self-start w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogFeedback(null);
+              setCatalogTab('categories');
+            }}
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              catalogTab === 'categories' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Categorias ({categories.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogFeedback(null);
+              setCatalogTab('units');
+            }}
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              catalogTab === 'units' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Unidades ({customUnits.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCatalogFeedback(null);
+              setCatalogTab('paymentMethods');
+            }}
+            className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+              catalogTab === 'paymentMethods'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Formas de Pagamento ({paymentMethods.length})
+          </button>
+        </div>
+
+        {catalogFeedback && (
+          <div
+            className={`p-3 text-xs rounded-lg border ${
+              catalogFeedback.type === 'error'
+                ? 'text-red-800 bg-red-50 border-red-200'
+                : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+            }`}
+          >
+            {catalogFeedback.text}
+          </div>
+        )}
+
+        {catalogTab === 'categories' && (
+          <div className="space-y-3">
+            {canEditCatalogs && onCreateCategory && (
+              <form onSubmit={handleCreateCategorySubmit} className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.PRODUCT_CATEGORY_MAX}
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="Nova categoria (ex.: Confeitaria, Bebidas)"
+                  className="flex-1 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={savingCategory}
+                  className="min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Adicionar Categoria
+                </button>
+              </form>
+            )}
+
+            {categories.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-lg p-4 text-xs text-slate-500 text-center">
+                Nenhuma categoria salva no banco ainda. Use "Importar padrões para o banco" ou adicione uma acima.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {categories.map((cat) => {
+                  const usageCount = products.filter(
+                    (p) => p.category.trim().toLowerCase() === cat.name.trim().toLowerCase()
+                  ).length;
+                  const isEditingThis = editingCategoryId === cat.id;
+                  const isDeletingThis = confirmDeleteCategoryId === cat.id;
+                  return (
+                    <div
+                      key={cat.id}
+                      className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm"
+                    >
+                      {isEditingThis ? (
+                        <div className="flex-1 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.PRODUCT_CATEGORY_MAX}
+                            value={editCategoryName}
+                            onChange={(e) => setEditCategoryName(e.target.value)}
+                            className="flex-1 px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg"
+                          />
+                          <div className="flex items-center gap-1.5 justify-end">
+                            <button
+                              type="button"
+                              disabled={savingCategory}
+                              onClick={() => void handleSaveCategoryEdit(cat.id)}
+                              className="min-h-[36px] px-3 text-xs font-medium text-white bg-slate-900 rounded-lg"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingCategoryId(null)}
+                              className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900 truncate">{cat.name}</p>
+                            <p className="text-xs text-slate-500">
+                              {usageCount} {usageCount === 1 ? 'produto vinculado' : 'produtos vinculados'}
+                            </p>
+                          </div>
+                          {canEditCatalogs && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isDeletingThis ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingCategory}
+                                    onClick={() => void handleDeleteCategoryConfirm(cat.id)}
+                                    className="min-h-[36px] px-3 text-xs font-medium text-white bg-red-700 rounded-lg"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCategoryId(null)}
+                                    className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCatalogFeedback(null);
+                                      setEditingCategoryId(cat.id);
+                                      setEditCategoryName(cat.name);
+                                    }}
+                                    aria-label={`Editar categoria ${cat.name}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteCategoryId(cat.id)}
+                                    aria-label={`Excluir categoria ${cat.name}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {catalogTab === 'units' && (
+          <div className="space-y-3">
+            {canEditCatalogs && onCreateCustomUnit && (
+              <form onSubmit={handleCreateUnitSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX}
+                  value={newUnitCode}
+                  onChange={(e) => setNewUnitCode(e.target.value)}
+                  placeholder="Sigla (ex.: dz, bdj)"
+                  className="sm:col-span-4 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <input
+                  type="text"
+                  maxLength={40}
+                  value={newUnitLabel}
+                  onChange={(e) => setNewUnitLabel(e.target.value)}
+                  placeholder="Descrição (ex.: Dúzia, Bandeja)"
+                  className="sm:col-span-5 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={savingUnit}
+                  className="sm:col-span-3 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Adicionar Unidade
+                </button>
+              </form>
+            )}
+
+            {customUnits.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-lg p-4 text-xs text-slate-500 text-center">
+                Nenhuma unidade de medida personalizada cadastrada no banco.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {customUnits.map((unit) => {
+                  const isEditingThis = editingUnitId === unit.id;
+                  const isDeletingThis = confirmDeleteUnitId === unit.id;
+                  return (
+                    <div
+                      key={unit.id}
+                      className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm"
+                    >
+                      {isEditingThis ? (
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2">
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX}
+                            value={editUnitCode}
+                            onChange={(e) => setEditUnitCode(e.target.value)}
+                            className="sm:col-span-4 px-2.5 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            maxLength={40}
+                            value={editUnitLabel}
+                            onChange={(e) => setEditUnitLabel(e.target.value)}
+                            className="sm:col-span-5 px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg"
+                          />
+                          <div className="sm:col-span-3 flex items-center gap-1.5 justify-end">
+                            <button
+                              type="button"
+                              disabled={savingUnit}
+                              onClick={() => void handleSaveUnitEdit(unit.id)}
+                              className="min-h-[36px] px-3 text-xs font-medium text-white bg-slate-900 rounded-lg"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingUnitId(null)}
+                              className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900">
+                              {unit.label}{' '}
+                              <span className="font-mono text-xs text-slate-500">({unit.code})</span>
+                            </p>
+                          </div>
+                          {canEditCatalogs && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isDeletingThis ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingUnit}
+                                    onClick={() => void handleDeleteUnitConfirm(unit.id)}
+                                    className="min-h-[36px] px-3 text-xs font-medium text-white bg-red-700 rounded-lg"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteUnitId(null)}
+                                    className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCatalogFeedback(null);
+                                      setEditingUnitId(unit.id);
+                                      setEditUnitCode(unit.code);
+                                      setEditUnitLabel(unit.label);
+                                    }}
+                                    aria-label={`Editar unidade ${unit.code}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteUnitId(unit.id)}
+                                    aria-label={`Excluir unidade ${unit.code}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {catalogTab === 'paymentMethods' && (
+          <div className="space-y-3">
+            {canEditCatalogs && onCreatePaymentMethod && (
+              <form onSubmit={handleCreatePmSubmit} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                <input
+                  type="text"
+                  required
+                  maxLength={BLUEPRINT_LIMITS.PAYMENT_METHOD_LABEL_MAX}
+                  value={newPmLabel}
+                  onChange={(e) => setNewPmLabel(e.target.value)}
+                  placeholder="Nome exibido (ex.: Cartão de Débito)"
+                  className="sm:col-span-5 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <input
+                  type="text"
+                  maxLength={BLUEPRINT_LIMITS.PAYMENT_METHOD_CODE_MAX}
+                  value={newPmCode}
+                  onChange={(e) => setNewPmCode(e.target.value)}
+                  placeholder="Código (auto se vazio)"
+                  className="sm:col-span-3 min-h-[42px] sm:min-h-0 px-3 py-2 text-sm font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <label className="sm:col-span-2 flex items-center gap-2 text-xs text-slate-700 cursor-pointer px-1">
+                  <input
+                    type="checkbox"
+                    checked={newPmActive}
+                    onChange={(e) => setNewPmActive(e.target.checked)}
+                    className="w-4 h-4 rounded border-slate-300 text-slate-900"
+                  />
+                  Ativa
+                </label>
+                <button
+                  type="submit"
+                  disabled={savingPm}
+                  className="sm:col-span-2 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Adicionar
+                </button>
+              </form>
+            )}
+
+            {paymentMethods.length === 0 ? (
+              <div className="border border-dashed border-slate-200 rounded-lg p-4 text-xs text-slate-500 text-center">
+                Nenhuma forma de pagamento salva no banco ainda. Clique em "Importar padrões para o banco" ou cadastre acima.
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+                {paymentMethods.map((pm) => {
+                  const usedPaymentsCount = payments.filter(
+                    (pay) => pay.method.trim().toLowerCase() === pm.code.trim().toLowerCase()
+                  ).length;
+                  const isEditingThis = editingPmId === pm.id;
+                  const isDeletingThis = confirmDeletePmId === pm.id;
+                  return (
+                    <div
+                      key={pm.id}
+                      className="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm"
+                    >
+                      {isEditingThis ? (
+                        <div className="flex-1 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                          <input
+                            type="text"
+                            required
+                            maxLength={BLUEPRINT_LIMITS.PAYMENT_METHOD_LABEL_MAX}
+                            value={editPmLabel}
+                            onChange={(e) => setEditPmLabel(e.target.value)}
+                            className="sm:col-span-4 px-2.5 py-1.5 text-sm bg-white border border-slate-300 rounded-lg"
+                          />
+                          <input
+                            type="text"
+                            disabled={usedPaymentsCount > 0}
+                            maxLength={BLUEPRINT_LIMITS.PAYMENT_METHOD_CODE_MAX}
+                            value={editPmCode}
+                            onChange={(e) => setEditPmCode(e.target.value)}
+                            title={
+                              usedPaymentsCount > 0
+                                ? 'Código bloqueado porque há pagamentos históricos vinculados'
+                                : 'Código identificador'
+                            }
+                            className="sm:col-span-3 px-2.5 py-1.5 text-sm font-mono bg-white border border-slate-300 rounded-lg disabled:bg-slate-50 disabled:text-slate-500"
+                          />
+                          <label className="sm:col-span-2 flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={editPmActive}
+                              onChange={(e) => setEditPmActive(e.target.checked)}
+                              className="w-4 h-4 rounded border-slate-300 text-slate-900"
+                            />
+                            Ativa
+                          </label>
+                          <div className="sm:col-span-3 flex items-center gap-1.5 justify-end">
+                            <button
+                              type="button"
+                              disabled={savingPm}
+                              onClick={() => void handleSavePmEdit(pm.id)}
+                              className="min-h-[36px] px-3 text-xs font-medium text-white bg-slate-900 rounded-lg"
+                            >
+                              Salvar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingPmId(null)}
+                              className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="min-w-0">
+                            <p className="font-medium text-slate-900">
+                              {pm.label}{' '}
+                              <span className="font-mono text-xs text-slate-500">({pm.code})</span>{' '}
+                              <span
+                                className={`text-xs font-medium ${
+                                  pm.active ? 'text-emerald-700' : 'text-slate-400'
+                                }`}
+                              >
+                                · {pm.active ? 'Ativa' : 'Inativa'}
+                              </span>
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {usedPaymentsCount}{' '}
+                              {usedPaymentsCount === 1 ? 'pagamento registrado' : 'pagamentos registrados'}
+                            </p>
+                          </div>
+                          {canEditCatalogs && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isDeletingThis ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={savingPm}
+                                    onClick={() => void handleDeletePmConfirm(pm.id)}
+                                    className="min-h-[36px] px-3 text-xs font-medium text-white bg-red-700 rounded-lg"
+                                  >
+                                    Confirmar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePmId(null)}
+                                    className="min-h-[36px] px-3 text-xs text-slate-700 bg-slate-100 rounded-lg"
+                                  >
+                                    Cancelar
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setCatalogFeedback(null);
+                                      setEditingPmId(pm.id);
+                                      setEditPmLabel(pm.label);
+                                      setEditPmCode(pm.code);
+                                      setEditPmActive(pm.active);
+                                    }}
+                                    aria-label={`Editar forma de pagamento ${pm.label}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg"
+                                  >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    Editar
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeletePmId(pm.id)}
+                                    aria-label={`Excluir forma de pagamento ${pm.label}`}
+                                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-lg"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    Excluir
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Database Backup (CSV or SQL) & Large History Sync */}

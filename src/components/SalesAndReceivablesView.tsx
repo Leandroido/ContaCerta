@@ -10,7 +10,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatBRL, formatDateBR, getTodayISODate, PAYMENT_METHOD_LABELS } from '@/src/lib/ledger';
+import { formatBRL, formatDateBR, getPaymentMethodLabel, getTodayISODate } from '@/src/lib/ledger';
 import {
   formatQuantityBR,
   getPeriodRangeForPreset,
@@ -21,7 +21,14 @@ import {
   type PeriodPreset,
 } from '@/src/lib/salesAnalytics';
 import { SalesAnalyticsCharts } from '@/src/components/SalesAnalyticsCharts';
-import type { CustomerBalanceSummary, Payment, Product, Sale, SaleItem } from '@/src/types/ledger';
+import type {
+  CustomerBalanceSummary,
+  Payment,
+  Product,
+  Sale,
+  SaleItem,
+  WorkspacePaymentMethod,
+} from '@/src/types/ledger';
 
 interface SalesAndReceivablesViewProps {
   loading: boolean;
@@ -31,6 +38,7 @@ interface SalesAndReceivablesViewProps {
   sales: Sale[];
   saleItems: SaleItem[];
   payments: Payment[];
+  paymentMethods?: WorkspacePaymentMethod[];
   onNewSale: (customerId?: string) => void;
   onEditSale: (saleId: string) => void;
   onRecordPayment: (customerId?: string) => void;
@@ -53,6 +61,7 @@ export function SalesAndReceivablesView({
   sales,
   saleItems,
   payments,
+  paymentMethods = [],
   onNewSale,
   onEditSale,
   onRecordPayment,
@@ -1092,7 +1101,7 @@ export function SalesAndReceivablesView({
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-900 truncate">{custName}</p>
                         <p className="text-xs text-slate-500 mt-0.5">
-                          {formatDateBR(payment.paymentDate)} · {PAYMENT_METHOD_LABELS[payment.method]}
+                          {formatDateBR(payment.paymentDate)} · {getPaymentMethodLabel(payment.method, paymentMethods)}
                         </p>
                       </div>
                       <span className="text-base font-mono tabular-nums font-semibold text-emerald-700 shrink-0">
@@ -1158,7 +1167,7 @@ export function SalesAndReceivablesView({
                           {formatDateBR(payment.paymentDate)}
                         </td>
                         <td className="py-2.5 px-4 font-medium text-slate-900">{custName}</td>
-                        <td className="py-2.5 px-4 text-slate-700">{PAYMENT_METHOD_LABELS[payment.method]}</td>
+                        <td className="py-2.5 px-4 text-slate-700">{getPaymentMethodLabel(payment.method, paymentMethods)}</td>
                         <td className="py-2.5 px-4 text-slate-500">{payment.notes || '—'}</td>
                         <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-emerald-700">
                           {formatBRL(payment.amountCents)}

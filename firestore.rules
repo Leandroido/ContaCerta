@@ -44,6 +44,10 @@ service cloud.firestore {
       return unit is string && unit.size() >= 1 && unit.size() <= 20 && unit.matches('^\\S+$');
     }
 
+    function isValidPaymentMethodCode(method) {
+      return method is string && method.size() >= 1 && method.size() <= 40 && method.matches('^[a-z0-9_\\-]+$');
+    }
+
     function isValidKitPricingMode(mode) {
       return mode is string && mode in ['sum', 'average'];
     }
@@ -269,7 +273,7 @@ service cloud.firestore {
         isValidId(data.customerId) &&
         data.amountCents is int && data.amountCents > 0 && data.amountCents <= 1000000000 &&
         isIsoDate(data.paymentDate) &&
-        data.method in ['dinheiro', 'pix', 'cartao', 'transferencia', 'outro'] &&
+        isValidPaymentMethodCode(data.method) &&
         data.notes is string && data.notes.size() <= 300 &&
         data.createdAt is timestamp;
     }
@@ -294,6 +298,37 @@ service cloud.firestore {
         isValidId(data.ownerId) &&
         isValidMeasureUnit(data.code) &&
         data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProductCategory(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspacePaymentMethod(data) {
+      return data.keys().hasAll(['ownerId', 'code', 'label', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'code', 'label', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        isValidPaymentMethodCode(data.code) &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 60 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPlatformAdmin(data) {
+      return data.keys().hasAll(['ownerId', 'email', 'label', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'email', 'label', 'createdAt', 'updatedAt']) &&
+        isValidId(data.ownerId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.email == data.email.lower() &&
+        data.label is string && data.label.size() <= 120 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -417,10 +452,35 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['unitPriceCents', 'updatedAt']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['costPriceCents', 'updatedAt']) ||
             incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['showInSales', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['showInSales', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['unit', 'updatedAt'])
           ) &&
           canWriteWorkspace(workspaceId);
         allow delete: if isValidId(workspaceId) && isValidId(productId) && canWriteWorkspace(workspaceId);
+      }
+
+      match /categories/{categoryId} {
+        allow get: if isValidId(workspaceId) && isValidId(categoryId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(categoryId) &&
+          isValidProductCategory(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canWriteWorkspace(workspaceId);
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(categoryId) &&
+          isValidProductCategory(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'updatedAt']) &&
+          canWriteWorkspace(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(categoryId) && canWriteWorkspace(workspaceId);
       }
 
       match /customUnits/{unitId} {
@@ -444,6 +504,29 @@ service cloud.firestore {
           incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'updatedAt']) &&
           canWriteWorkspace(workspaceId);
         allow delete: if isValidId(workspaceId) && isValidId(unitId) && canWriteWorkspace(workspaceId);
+      }
+
+      match /paymentMethods/{methodId} {
+        allow get: if isValidId(workspaceId) && isValidId(methodId) && isWorkspaceMember(workspaceId);
+        allow list: if isValidId(workspaceId) && isWorkspaceMember(workspaceId);
+        allow create: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(methodId) &&
+          isValidWorkspacePaymentMethod(incoming()) &&
+          incoming().ownerId == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          canWriteWorkspace(workspaceId);
+        allow update: if isSignedIn() &&
+          isValidId(workspaceId) &&
+          isValidId(methodId) &&
+          isValidWorkspacePaymentMethod(incoming()) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'active', 'updatedAt']) &&
+          canWriteWorkspace(workspaceId);
+        allow delete: if isValidId(workspaceId) && isValidId(methodId) && canWriteWorkspace(workspaceId);
       }
 
       match /ingredients/{ingredientId} {
@@ -674,6 +757,32 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(workspaceId) && isValidId(logId) && isWorkspaceAdmin(workspaceId);
       }
+    }
+
+    // Platform Admins (managed by Master)
+    match /platformAdmins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (
+        isMaster() || existing().email == authEmailLower()
+      );
+      allow list: if isSignedIn() && (
+        isMaster() || existing().email == authEmailLower()
+      );
+      allow create: if isSignedIn() &&
+        isMaster() &&
+        isValidId(adminId) &&
+        isValidPlatformAdmin(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() &&
+        isMaster() &&
+        isValidId(adminId) &&
+        isValidPlatformAdmin(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label', 'updatedAt']);
+      allow delete: if isSignedIn() && isMaster() && isValidId(adminId);
     }
 
     // Workspace Invites (by verified email)

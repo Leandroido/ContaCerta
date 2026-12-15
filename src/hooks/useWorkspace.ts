@@ -19,7 +19,14 @@ import {
 import { useAuth } from '@/src/context/AuthContext';
 import { setErrorLogContext } from '@/src/lib/errorLog';
 import { createFirestoreError, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
-import { BLUEPRINT_LIMITS, isMasterEmail, validateInviteEmail } from '@/src/lib/ledger';
+import {
+  BLUEPRINT_LIMITS,
+  DEFAULT_CATEGORY_NAMES,
+  DEFAULT_PAYMENT_METHODS,
+  isMasterEmail,
+  validateInviteEmail,
+  validatePlatformAdminInput,
+} from '@/src/lib/ledger';
 import {
   getWorkspaceLogo,
   isValidLogoDataUrl,
@@ -28,6 +35,8 @@ import {
 import type {
   AppErrorLogEntry,
   AppErrorSource,
+  PlatformAdmin,
+  PlatformAdminInput,
   UserMembership,
   Workspace,
   WorkspaceInvite,
@@ -52,12 +61,13 @@ export function useWorkspace() {
   const { authReady, user } = useAuth();
   const uid = user?.uid ?? null;
   const userEmailLower = (user?.email ?? '').trim().toLowerCase();
-  const isMaster = Boolean(user?.emailVerified && isMasterEmail(user?.email));
+  const isBaseMaster = Boolean(user?.emailVerified && isMasterEmail(user?.email));
 
   const [membershipsLoaded, setMembershipsLoaded] = useState(false);
   const [allWorkspacesLoaded, setAllWorkspacesLoaded] = useState(false);
   const [invitesLoaded, setInvitesLoaded] = useState(false);
 
+  const [platformAdmins, setPlatformAdmins] = useState<PlatformAdmin[]>([]);
   const [memberships, setMemberships] = useState<UserMembership[]>([]);
   const [allWorkspaces, setAllWorkspaces] = useState<Workspace[]>([]);
   const [pendingInvites, setPendingInvites] = useState<WorkspaceInvite[]>([]);
@@ -72,12 +82,25 @@ export function useWorkspace() {
   const migratedLogoWorkspacesRef = useRef<Set<string>>(new Set());
   const deletingWorkspaceIdsRef = useRef<Set<string>>(new Set());
 
+  const isMaster = useMemo(
+    () =>
+      Boolean(
+        user?.emailVerified &&
+          isMasterEmail(
+            user?.email,
+            platformAdmins.map((admin) => admin.email)
+          )
+      ),
+    [user?.emailVerified, user?.email, platformAdmins]
+  );
+
   // Reset state when signed out
   useEffect(() => {
     if (!authReady || !uid || !user) {
       setMembershipsLoaded(false);
       setAllWorkspacesLoaded(false);
       setInvitesLoaded(false);
+      setPlatformAdmins([]);
       setMemberships([]);
       setAllWorkspaces([]);
       setPendingInvites([]);
@@ -90,6 +113,47 @@ export function useWorkspace() {
       setListenerError(null);
     }
   }, [authReady, uid, user]);
+
+  // Listen to platform admins stored in Firestore
+  useEffect(() => {
+    if (!authReady || !uid || !userEmailLower) {
+      setPlatformAdmins([]);
+      return;
+    }
+    let cancelled = false;
+    const q = isBaseMaster
+      ? query(collection(db, 'platformAdmins'), limit(50))
+      : query(collection(db, 'platformAdmins'), where('email', '==', userEmailLower), limit(5));
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        if (cancelled) return;
+        const list: PlatformAdmin[] = snap.docs
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              ownerId: String(data.ownerId ?? ''),
+              email: String(data.email ?? '').trim().toLowerCase(),
+              label: String(data.label ?? ''),
+              createdAtMs: tsToMs(data.createdAt),
+              updatedAtMs: tsToMs(data.updatedAt),
+            };
+          })
+          .sort((a, b) => a.email.localeCompare(b.email, 'pt-BR'));
+        setPlatformAdmins(list);
+      },
+      () => {
+        if (!cancelled) {
+          setPlatformAdmins([]);
+        }
+      }
+    );
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, [authReady, uid, userEmailLower, isBaseMaster]);
 
   // Listen to user memberships (without auto-creating a workspace)
   useEffect(() => {
@@ -502,6 +566,28 @@ export function useWorkspace() {
       joinedAt: serverTimestamp(),
     });
 
+    for (const categoryName of DEFAULT_CATEGORY_NAMES) {
+      const catRef = doc(collection(db, 'workspaces', wsRef.id, 'categories'));
+      batch.set(catRef, {
+        ownerId: uid,
+        name: categoryName,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const method of DEFAULT_PAYMENT_METHODS) {
+      const methodRef = doc(collection(db, 'workspaces', wsRef.id, 'paymentMethods'));
+      batch.set(methodRef, {
+        ownerId: uid,
+        code: method.code,
+        label: method.label,
+        active: method.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     try {
       await batch.commit();
       selectWorkspace(wsRef.id);
@@ -775,6 +861,8 @@ export function useWorkspace() {
         'ingredientPriceHistory',
         'ingredients',
         'customUnits',
+        'categories',
+        'paymentMethods',
         'customers',
         'products',
         'branding',
@@ -857,6 +945,54 @@ export function useWorkspace() {
     }
   }
 
+  async function createPlatformAdmin(input: PlatformAdminInput): Promise<void> {
+    if (!uid || !isBaseMaster) {
+      throw new Error('Apenas o usuário Master principal pode cadastrar administradores Master no banco.');
+    }
+    const check = validatePlatformAdminInput(input, platformAdmins);
+    if (!check.valid) throw new Error(check.errors[0]);
+    const ref = doc(collection(db, 'platformAdmins'));
+    try {
+      await setDoc(ref, {
+        ownerId: uid,
+        email: check.sanitized.email,
+        label: check.sanitized.label,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, `platformAdmins/${ref.id}`);
+    }
+  }
+
+  async function updatePlatformAdmin(adminId: string, input: PlatformAdminInput): Promise<void> {
+    if (!uid || !isBaseMaster) {
+      throw new Error('Apenas o usuário Master principal pode editar administradores Master no banco.');
+    }
+    const check = validatePlatformAdminInput(input, platformAdmins, adminId);
+    if (!check.valid) throw new Error(check.errors[0]);
+    try {
+      await updateDoc(doc(db, 'platformAdmins', adminId), {
+        email: check.sanitized.email,
+        label: check.sanitized.label,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, `platformAdmins/${adminId}`);
+    }
+  }
+
+  async function deletePlatformAdmin(adminId: string): Promise<void> {
+    if (!uid || !isBaseMaster) {
+      throw new Error('Apenas o usuário Master principal pode excluir administradores Master no banco.');
+    }
+    try {
+      await deleteDoc(doc(db, 'platformAdmins', adminId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, `platformAdmins/${adminId}`);
+    }
+  }
+
   if (listenerError) {
     throw listenerError;
   }
@@ -864,6 +1000,8 @@ export function useWorkspace() {
   return {
     ready,
     isMaster,
+    isBaseMaster,
+    platformAdmins,
     activeWorkspaceId: resolvedActiveWorkspaceId,
     activeWorkspace,
     workspaceLogo,
@@ -887,5 +1025,8 @@ export function useWorkspace() {
     updateMemberRole,
     removeMember,
     clearCloudErrorLogs,
+    createPlatformAdmin,
+    updatePlatformAdmin,
+    deletePlatformAdmin,
   };
 }

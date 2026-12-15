@@ -7,16 +7,21 @@ import type {
   KitItem,
   Payment,
   Product,
+  ProductCategory,
   RecipeItem,
   Sale,
   SaleItem,
   Workspace,
+  WorkspacePaymentMethod,
 } from '@/src/types/ledger';
 
+/** Estrutura completa de dados da empresa utilizada para geração de backups em CSV e SQL. */
 export interface WorkspaceBackupPayload {
   workspace: Workspace | null;
   products: Product[];
+  categories?: ProductCategory[];
   customUnits?: CustomUnit[];
+  paymentMethods?: WorkspacePaymentMethod[];
   ingredients?: Ingredient[];
   ingredientPriceHistory?: IngredientPriceHistoryEntry[];
   recipeItems?: RecipeItem[];
@@ -45,6 +50,7 @@ function escapeSqlString(value: string): string {
     .replace(/\n/g, '\\n')}'`;
 }
 
+/** Gera um identificador amigável (slug) a partir do nome da empresa para nomes de arquivos. */
 export function buildWorkspaceSlug(name: string | undefined): string {
   return (
     (name ?? 'empresa')
@@ -56,11 +62,14 @@ export function buildWorkspaceSlug(name: string | undefined): string {
   );
 }
 
+/** Gera backup completo em formato CSV separado por ponto e vírgula, incluindo cadastros auxiliares. */
 export function buildWorkspaceCsvBackup(payload: WorkspaceBackupPayload): string {
   const {
     workspace,
     products,
+    categories = [],
     customUnits = [],
+    paymentMethods = [],
     ingredients = [],
     ingredientPriceHistory = [],
     recipeItems = [],
@@ -134,11 +143,31 @@ export function buildWorkspaceCsvBackup(payload: WorkspaceBackupPayload): string
   }
   lines.push('');
 
+  if (categories.length > 0) {
+    lines.push('[CATEGORIAS]');
+    lines.push(csvRow(['id', 'name', 'owner_id', 'created_at_ms', 'updated_at_ms']));
+    for (const cat of categories) {
+      lines.push(csvRow([cat.id, cat.name, cat.ownerId, cat.createdAtMs, cat.updatedAtMs]));
+    }
+    lines.push('');
+  }
+
   if (customUnits.length > 0) {
     lines.push('[UNIDADES_PERSONALIZADAS]');
     lines.push(csvRow(['id', 'code', 'label', 'owner_id', 'created_at_ms', 'updated_at_ms']));
     for (const u of customUnits) {
       lines.push(csvRow([u.id, u.code, u.label, u.ownerId, u.createdAtMs, u.updatedAtMs]));
+    }
+    lines.push('');
+  }
+
+  if (paymentMethods.length > 0) {
+    lines.push('[FORMAS_PAGAMENTO]');
+    lines.push(csvRow(['id', 'code', 'label', 'active', 'owner_id', 'created_at_ms', 'updated_at_ms']));
+    for (const pm of paymentMethods) {
+      lines.push(
+        csvRow([pm.id, pm.code, pm.label, pm.active ? 'true' : 'false', pm.ownerId, pm.createdAtMs, pm.updatedAtMs])
+      );
     }
     lines.push('');
   }
