@@ -579,16 +579,23 @@ export function TeamAccessView({
     }
   }
 
-  /** Importa categorias de produtos e formas de pagamento padrão para o banco desta empresa. */
+  /** Importa categorias, unidades básicas e formas de pagamento padrão para o banco desta empresa. */
   async function handleImportDefaultCatalogs() {
     if (!onInitializeDefaultCatalogs) return;
     setCatalogFeedback(null);
     setInitializingCatalogs(true);
     try {
-      await onInitializeDefaultCatalogs();
+      const res = (await onInitializeDefaultCatalogs()) as
+        | { addedCategories?: number; addedUnits?: number; addedPaymentMethods?: number }
+        | undefined;
+      const addedTotal =
+        (res?.addedCategories ?? 0) + (res?.addedUnits ?? 0) + (res?.addedPaymentMethods ?? 0);
       setCatalogFeedback({
         type: 'success',
-        text: 'Cadastros padrão sincronizados com o banco de dados da empresa.',
+        text:
+          addedTotal > 0
+            ? `Importado para o banco: ${res?.addedCategories ?? 0} categoria(s), ${res?.addedUnits ?? 0} unidade(s) e ${res?.addedPaymentMethods ?? 0} forma(s) de pagamento.`
+            : 'Todos os cadastros padrão (categorias, unidades básicas e formas de pagamento) já estavam salvos no banco.',
       });
     } catch (err) {
       setCatalogFeedback({
@@ -699,7 +706,7 @@ export function TeamAccessView({
     }
   }
 
-  /** Exclui unidade personalizada quando não está em uso. */
+  /** Exclui unidade cadastrada no banco quando não está em uso. */
   async function handleDeleteUnitConfirm(unitId: string) {
     if (!onDeleteCustomUnit) return;
     setCatalogFeedback(null);
@@ -707,7 +714,7 @@ export function TeamAccessView({
     try {
       await onDeleteCustomUnit(unitId);
       setConfirmDeleteUnitId(null);
-      setCatalogFeedback({ type: 'success', text: 'Unidade personalizada excluída.' });
+      setCatalogFeedback({ type: 'success', text: 'Unidade excluída do banco de dados.' });
     } catch (err) {
       setConfirmDeleteUnitId(null);
       setCatalogFeedback({
@@ -1612,7 +1619,7 @@ export function TeamAccessView({
           <div className="space-y-1">
             <h2 className="text-base font-semibold text-slate-900">Cadastros Auxiliares no Banco de Dados</h2>
             <p className="text-xs text-slate-500">
-              Edite ou exclua categorias de produtos, unidades de medida personalizadas e formas de pagamento direto no banco da empresa.
+              Edite ou exclua categorias de produtos, unidades de medida básicas e personalizadas e formas de pagamento direto no banco da empresa.
             </p>
           </div>
           {canEditCatalogs && onInitializeDefaultCatalogs && (
@@ -1850,11 +1857,16 @@ export function TeamAccessView({
 
             {customUnits.length === 0 ? (
               <div className="border border-dashed border-slate-200 rounded-lg p-4 text-xs text-slate-500 text-center">
-                Nenhuma unidade de medida personalizada cadastrada no banco.
+                Nenhuma unidade cadastrada no banco ainda. Use &quot;Importar padrões para o banco&quot; para cadastrar as unidades básicas (un, kit, kg, g, ml, lt, cx, pct, m, par) ou adicione uma acima.
               </div>
             ) : (
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
                 {customUnits.map((unit) => {
+                  const codeLower = unit.code.trim().toLowerCase();
+                  const usageCount =
+                    products.filter((p) => p.unit.trim().toLowerCase() === codeLower).length +
+                    ingredients.filter((i) => i.unit.trim().toLowerCase() === codeLower).length +
+                    recipeItems.filter((r) => r.unit.trim().toLowerCase() === codeLower).length;
                   const isEditingThis = editingUnitId === unit.id;
                   const isDeletingThis = confirmDeleteUnitId === unit.id;
                   return (
@@ -1903,6 +1915,9 @@ export function TeamAccessView({
                             <p className="font-medium text-slate-900">
                               {unit.label}{' '}
                               <span className="font-mono text-xs text-slate-500">({unit.code})</span>
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              {usageCount} {usageCount === 1 ? 'registro vinculado' : 'registros vinculados'}
                             </p>
                           </div>
                           {canEditCatalogs && (

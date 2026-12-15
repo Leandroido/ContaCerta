@@ -175,6 +175,25 @@ export const VALID_PAYMENT_METHODS: readonly PaymentMethod[] = DEFAULT_PAYMENT_M
 /** Categorias iniciais sugeridas para novas empresas no momento da criação no banco. */
 export const DEFAULT_CATEGORY_NAMES: readonly string[] = ['Geral', 'Kits'];
 
+/** Unidades de medida básicas semeadas no banco na criação da empresa ou via importação manual. */
+export const DEFAULT_BASIC_UNITS: ReadonlyArray<{ code: string; label: string }> = [
+  { code: 'un', label: 'Unidade' },
+  { code: 'kit', label: 'Kit' },
+  { code: 'kg', label: 'Quilograma' },
+  { code: 'g', label: 'Grama' },
+  { code: 'ml', label: 'Mililitro' },
+  { code: 'lt', label: 'Litro' },
+  { code: 'cx', label: 'Caixa' },
+  { code: 'pct', label: 'Pacote' },
+  { code: 'm', label: 'Metro' },
+  { code: 'par', label: 'Par' },
+];
+
+const DEFAULT_BASIC_UNIT_ORDER = new Map<string, number>(
+  DEFAULT_BASIC_UNITS.map((u, idx) => [u.code.toLowerCase(), idx])
+);
+
+/** Unidades de produto padrão usadas como contingência caso o catálogo ainda não tenha sido importado para o banco. */
 export const PRODUCT_UNITS: ReadonlyArray<UnitOption> = [
   { value: 'un', label: 'Unidade (un)' },
   { value: 'kit', label: 'Kit (kit)' },
@@ -196,6 +215,7 @@ export function isValidKitPricingMode(mode: unknown): mode is KitPricingMode {
   return mode === 'sum' || mode === 'average';
 }
 
+/** Unidades de medida de insumos padrão usadas como contingência antes da importação para o banco. */
 export const MEASURE_UNITS: ReadonlyArray<UnitOption> = [
   { value: 'g', label: 'Grama (g)' },
   { value: 'kg', label: 'Quilograma (kg)' },
@@ -226,7 +246,12 @@ export function normalizeCustomUnitCode(raw: string): string {
   return raw.trim().replace(/\s+/g, '').toLowerCase().slice(0, BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX);
 }
 
-/** Valida uma unidade personalizada, aceitando edição ao informar `ignoreUnitId`. */
+/** Indica se a empresa já possui unidades básicas cadastradas na coleção `/customUnits` do banco. */
+export function hasWorkspaceBasicUnitsInDb(customUnits: ReadonlyArray<Pick<CustomUnit, 'code'>> = []): boolean {
+  return customUnits.some((u) => DEFAULT_BASIC_UNIT_ORDER.has(u.code.trim().toLowerCase()));
+}
+
+/** Valida uma unidade de medida (básica ou personalizada) no banco, aceitando edição via `ignoreUnitId`. */
 export function validateCustomUnitInput(
   input: CustomUnitInput,
   existingCustomUnits: CustomUnit[] = [],
@@ -238,20 +263,17 @@ export function validateCustomUnitInput(
   const label = rawLabel || code;
 
   if (!code || !/^\S+$/.test(code)) {
-    errors.push('Informe a sigla da unidade (sem espaços, ex.: dz, bdj).');
+    errors.push('Informe a sigla da unidade (sem espaços, ex.: un, kg, dz, bdj).');
   } else if (code.length > BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX) {
     errors.push(`A sigla deve ter no máximo ${BLUEPRINT_LIMITS.PRODUCT_UNIT_MAX} caracteres.`);
   }
 
-  const builtInExists =
-    PRODUCT_UNITS.some((u) => u.value.toLowerCase() === code) ||
-    MEASURE_UNITS.some((u) => u.value.toLowerCase() === code);
   const customExists = existingCustomUnits.some(
-    (u) => u.id !== ignoreUnitId && u.code.toLowerCase() === code
+    (u) => u.id !== ignoreUnitId && u.code.trim().toLowerCase() === code
   );
 
-  if (code && (builtInExists || customExists)) {
-    errors.push(`A unidade "${code}" já está cadastrada.`);
+  if (code && customExists) {
+    errors.push(`A unidade "${code}" já está cadastrada no banco.`);
   }
 
   return {
@@ -261,10 +283,41 @@ export function validateCustomUnitInput(
   };
 }
 
+/**
+ * Monta as opções de unidade para seletores de produtos e ingredientes.
+ * Quando as unidades básicas já estão cadastradas no banco, utiliza exclusivamente o catálogo
+ * do Firestore (refletindo edições e exclusões); caso contrário, mescla com o fallback padrão.
+ */
 export function mergeUnitOptions(
   builtInUnits: ReadonlyArray<UnitOption>,
   customUnits: CustomUnit[] = []
 ): UnitOption[] {
+  if (hasWorkspaceBasicUnitsInDb(customUnits)) {
+    const seen = new Set<string>();
+    const sorted = [...customUnits].sort((a, b) => {
+      const orderA = DEFAULT_BASIC_UNIT_ORDER.get(a.code.trim().toLowerCase());
+      const orderB = DEFAULT_BASIC_UNIT_ORDER.get(b.code.trim().toLowerCase());
+      if (orderA !== undefined && orderB !== undefined) return orderA - orderB;
+      if (orderA !== undefined) return -1;
+      if (orderB !== undefined) return 1;
+      return a.label.localeCompare(b.label, 'pt-BR', { sensitivity: 'base' });
+    });
+
+    const dbOptions: UnitOption[] = [];
+    for (const unit of sorted) {
+      const code = unit.code.trim();
+      const key = code.toLowerCase();
+      if (!code || seen.has(key)) continue;
+      seen.add(key);
+      const labelText = unit.label.trim();
+      dbOptions.push({
+        value: code,
+        label: labelText && labelText.toLowerCase() !== key ? `${labelText} (${code})` : code,
+      });
+    }
+    return dbOptions;
+  }
+
   const options: UnitOption[] = [...builtInUnits];
   const seen = new Set(options.map((o) => o.value.toLowerCase()));
   for (const unit of customUnits) {

@@ -5,6 +5,7 @@ import {
   formatBRL,
   formatDateBR,
   getCompatibleUnits,
+  hasWorkspaceBasicUnitsInDb,
   isValidMeasureUnit,
 } from '@/src/lib/ledger';
 import type {
@@ -282,19 +283,22 @@ export function getAllowedUnitsForIngredientPurchase(
   if (hasRecipes) {
     return getCompatibleUnits(ingredient.unit);
   }
-  const builtIn: MeasureUnit[] = ['kg', 'g', 'lt', 'ml', 'un', 'cx', 'pct', 'm', 'par'];
-  const seen = new Set(builtIn.map((u) => u.toLowerCase()));
+  const hasDbUnits = hasWorkspaceBasicUnitsInDb(customUnits);
+  const allowed: MeasureUnit[] = hasDbUnits
+    ? []
+    : ['kg', 'g', 'lt', 'ml', 'un', 'cx', 'pct', 'm', 'par'];
+  const seen = new Set(allowed.map((u) => u.toLowerCase()));
   for (const custom of customUnits) {
     const code = custom.code.trim();
     if (code && !seen.has(code.toLowerCase())) {
       seen.add(code.toLowerCase());
-      builtIn.push(code);
+      allowed.push(code);
     }
   }
   if (!seen.has(ingredient.unit.toLowerCase())) {
-    builtIn.push(ingredient.unit);
+    allowed.push(ingredient.unit);
   }
-  return builtIn;
+  return allowed;
 }
 
 export function validateBulkIngredientPurchase(

@@ -17,6 +17,7 @@ import {
   computeKitPricingSummary,
   computeRecipeCostSummary,
   convertQuantityBetweenUnits,
+  DEFAULT_BASIC_UNITS,
   DEFAULT_CATEGORY_NAMES,
   DEFAULT_PAYMENT_METHODS,
   filterCustomerBalancesByName,
@@ -27,6 +28,7 @@ import {
   getGreetingByHour,
   getPaymentMethodLabel,
   getReceivableSales,
+  hasWorkspaceBasicUnitsInDb,
   isAdminRole,
   isMasterEmail,
   isValidKitPricingMode,
@@ -2136,8 +2138,14 @@ describe('Unidade Grama, Preço R$ 0,00, Unidades Personalizadas e Visibilidade 
     assert.equal(validNew.valid, true);
     assert.deepEqual(validNew.sanitized, { code: 'dz', label: 'Dúzia' });
 
-    const duplicateBuiltIn = validateCustomUnitInput({ code: 'g', label: 'Grama' }, existing);
-    assert.equal(duplicateBuiltIn.valid, false);
+    const basicAllowedInDb = validateCustomUnitInput({ code: 'g', label: 'Grama' }, existing);
+    assert.equal(basicAllowedInDb.valid, true);
+
+    const duplicateInDb = validateCustomUnitInput(
+      { code: 'g', label: 'Grama' },
+      [...existing, { id: 'u_g', ownerId: 'u1', code: 'g', label: 'Grama', createdAtMs: 1, updatedAtMs: 1 }]
+    );
+    assert.equal(duplicateInDb.valid, false);
 
     const duplicateExisting = validateCustomUnitInput({ code: 'BDJ', label: 'Bandeja' }, existing);
     assert.equal(duplicateExisting.valid, false);
@@ -2515,6 +2523,46 @@ describe('Cadastros dinâmicos no banco de dados (categorias, unidades, pagament
     assert.ok(csv.includes('[FORMAS_PAGAMENTO]'));
     assert.ok(csv.includes('vale_alimentacao'));
     assert.ok(csv.includes('Vale Alimentação'));
+  });
+
+  it('cadastra e prioriza unidades básicas no banco refletindo edições e exclusões nos seletores', () => {
+    const basicCodes = DEFAULT_BASIC_UNITS.map((u) => u.code);
+    assert.deepEqual(basicCodes, ['un', 'kit', 'kg', 'g', 'ml', 'lt', 'cx', 'pct', 'm', 'par']);
+
+    assert.equal(hasWorkspaceBasicUnitsInDb([]), false);
+    assert.equal(hasWorkspaceBasicUnitsInDb([{ code: 'bdj' }]), false);
+    assert.equal(hasWorkspaceBasicUnitsInDb([{ code: 'un' }]), true);
+
+    const dbUnits: CustomUnit[] = [
+      { id: 'u-un', ownerId: 'u1', code: 'un', label: 'Unidade (Peça)', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'u-kg', ownerId: 'u1', code: 'kg', label: 'Quilograma', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'u-dz', ownerId: 'u1', code: 'dz', label: 'Dúzia', createdAtMs: 1, updatedAtMs: 1 },
+    ];
+
+    const options = mergeUnitOptions(PRODUCT_UNITS, dbUnits);
+    assert.deepEqual(
+      options,
+      [
+        { value: 'un', label: 'Unidade (Peça) (un)' },
+        { value: 'kg', label: 'Quilograma (kg)' },
+        { value: 'dz', label: 'Dúzia (dz)' },
+      ]
+    );
+    assert.equal(options.some((o) => o.value === 'par'), false);
+
+    const ing: Ingredient = {
+      id: 'ing-1',
+      ownerId: 'u1',
+      name: 'Açúcar',
+      unit: 'kg',
+      packageQuantity: 1,
+      packagePriceCents: 500,
+      notes: '',
+      createdAtMs: 1,
+      updatedAtMs: 1,
+    };
+    const allowedPurchase = getAllowedUnitsForIngredientPurchase(ing, [], dbUnits);
+    assert.deepEqual(allowedPurchase, ['un', 'kg', 'dz']);
   });
 });
 

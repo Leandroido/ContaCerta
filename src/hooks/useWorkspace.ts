@@ -21,6 +21,7 @@ import { setErrorLogContext } from '@/src/lib/errorLog';
 import { createFirestoreError, db, handleFirestoreError, OperationType } from '@/src/lib/firebase';
 import {
   BLUEPRINT_LIMITS,
+  DEFAULT_BASIC_UNITS,
   DEFAULT_CATEGORY_NAMES,
   DEFAULT_PAYMENT_METHODS,
   isMasterEmail,
@@ -583,6 +584,17 @@ export function useWorkspace() {
         code: method.code,
         label: method.label,
         active: method.active,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    for (const basicUnit of DEFAULT_BASIC_UNITS) {
+      const unitRef = doc(collection(db, 'workspaces', wsRef.id, 'customUnits'));
+      batch.set(unitRef, {
+        ownerId: uid,
+        code: basicUnit.code,
+        label: basicUnit.label,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

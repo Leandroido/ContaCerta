@@ -128,7 +128,14 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
     );
 
     assert.equal(validateCustomUnitInput({ code: 'bdj', label: 'Bandeja' }, []).valid, true);
-    assert.equal(validateCustomUnitInput({ code: 'g', label: 'Grama' }, []).valid, false);
+    assert.equal(validateCustomUnitInput({ code: 'g', label: 'Grama' }, []).valid, true);
+    assert.equal(
+      validateCustomUnitInput(
+        { code: 'g', label: 'Grama' },
+        [{ id: 'u_g', ownerId: 'o1', code: 'g', label: 'Grama', createdAtMs: 1, updatedAtMs: 1 }]
+      ).valid,
+      false
+    );
     assert.equal(validateCustomUnitInput({ code: '  ', label: '' }, []).valid, false);
 
     const oversizedItems = Array.from({ length: BLUEPRINT_LIMITS.SALE_MAX_ITEMS + 1 }, (_, i) => ({
