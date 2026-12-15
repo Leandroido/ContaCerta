@@ -71,6 +71,11 @@ function createInitialRows(activeProducts: Product[]): DraftRow[] {
   ];
 }
 
+/**
+ * Modal de lançamento e edição de vendas (a prazo ou com baixa automática à vista).
+ * Suporta busca rápida de cliente e produto, cadastro inline de cliente/produto,
+ * aplicação de desconto, preservação de custo histórico e alerta de limite de crédito.
+ */
 export function SaleModal({
   open,
   onClose,

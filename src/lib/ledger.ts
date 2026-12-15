@@ -315,6 +315,11 @@ export interface RecipeCostSummary {
   lines: RecipeLineCostBreakdown[];
 }
 
+/**
+ * Calcula o custo total do lote e o custo unitário de uma receita a partir dos ingredientes
+ * e do rendimento informado, convertendo automaticamente unidades compatíveis (ex.: g <-> kg, ml <-> lt).
+ * Sinaliza unidades incompatíveis ou ingredientes ausentes para impedir gravação com custo inválido.
+ */
 export function computeRecipeCostSummary(
   recipeLines: Array<{ ingredientId: string; quantity: number; unit: string }>,
   ingredientsById: Map<string, Ingredient>,
@@ -402,6 +407,16 @@ export interface KitPricingSummary {
   lines: KitLineSummary[];
 }
 
+/**
+ * Calcula o resumo financeiro de um kit (preço de venda, custo dos produtos agrupados
+ * e custo dos ingredientes adicionais).
+ *
+ * Modos de cálculo:
+ * - `sum`: soma os subtotais de todos os produtos componentes + ingredientes extras.
+ * - `average`: calcula a média proporcional sobre os subtotais dos produtos componentes
+ *   (dividida pela quantidade de itens componentes distintos do kit, preservando fatores
+ *   fracionários como 0,5) + ingredientes extras.
+ */
 export function computeKitPricingSummary(
   kitLines: Array<{ componentProductId: string; quantity: number }>,
   productsById: Map<string, Product>,
@@ -1089,6 +1104,11 @@ function allocatePaymentsFIFO(
   return { saleAllocations, overdueCents, nextDueDate };
 }
 
+/**
+ * Consolida a posição financeira de cada cliente a partir das vendas ativas e pagamentos recebidos.
+ * Utiliza alocação FIFO por data de vencimento para identificar parcelas em atraso, próximo vencimento
+ * e excedente de limite de crédito.
+ */
 export function computeCustomerBalances(
   customers: Customer[],
   sales: Sale[],

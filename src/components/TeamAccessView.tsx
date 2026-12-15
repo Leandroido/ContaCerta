@@ -98,6 +98,11 @@ interface TeamAccessViewProps {
   onClearGmailAccess: () => void;
 }
 
+/**
+ * Tela de gestão da Empresa, Equipe, Controle de Acesso (RBAC), Backups e Diagnóstico.
+ * Permite criar/trocar empresas, enviar convites por link ou Gmail, gerenciar papéis,
+ * exportar backups completos em CSV/SQL e consultar logs de erros (acesso Master/Admin).
+ */
 export function TeamAccessView({
   currentUid,
   isMaster,

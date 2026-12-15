@@ -38,6 +38,11 @@ const EMPTY_FORM = {
   notes: '',
 };
 
+/**
+ * Tela de cadastro e acompanhamento da carteira de Clientes.
+ * Exibe saldo devedor, valores em atraso, limite de crédito e atalhos para nova venda,
+ * baixa de pagamento e emissão do extrato individual.
+ */
 export function CustomersView({
   loading,
   canEdit,

@@ -107,6 +107,11 @@ function formatQtyText(qty: number): string {
   return String(qty).replace('.', ',');
 }
 
+/**
+ * Modal de criação, edição, duplicação e conversão de Kits de produtos.
+ * Permite agrupar produtos (a partir de 1 item), adicionar ingredientes extras ao custo do kit,
+ * escolher entre soma ou média proporcional e bloquear envios duplicados por clique rápido.
+ */
 export function KitModal({
   open,
   onClose,

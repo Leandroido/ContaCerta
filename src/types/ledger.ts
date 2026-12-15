@@ -1,12 +1,22 @@
+/**
+ * Modelos de dados e contratos TypeScript do domínio ContaCerta.
+ * Todas as estruturas refletem os documentos armazenados no Firestore
+ * (coleções sob `/workspaces/{workspaceId}`) e são validadas em `src/lib/ledger.ts`.
+ */
+
+/** Unidades padrão de venda de produtos (permite extensão com códigos personalizados). */
 export type ProductUnit = 'un' | 'kg' | 'g' | 'cx' | 'lt' | 'pct' | 'm' | 'par' | (string & {});
 
+/** Unidades de medida aceitas em ingredientes e receitas (inclui mililitros). */
 export type MeasureUnit = ProductUnit | 'ml';
 
+/** Opção exibida em seletores de unidade na interface. */
 export interface UnitOption {
   value: string;
   label: string;
 }
 
+/** Unidade personalizada cadastrada pela empresa no catálogo. */
 export interface CustomUnit {
   id: string;
   ownerId: string;
@@ -16,19 +26,25 @@ export interface CustomUnit {
   updatedAtMs: number;
 }
 
+/** Dados de entrada para criação de uma nova unidade personalizada. */
 export interface CustomUnitInput {
   code: string;
   label?: string;
 }
 
+/** Formas de pagamento aceitas nos recebimentos e vendas à vista. */
 export type PaymentMethod = 'dinheiro' | 'pix' | 'cartao' | 'transferencia' | 'outro';
 
+/** Situação da venda no livro-razão (`open` = ativa, `cancelled` = cancelada sem impacto financeiro). */
 export type SaleStatus = 'open' | 'cancelled';
 
+/** Papéis de controle de acesso por empresa (RBAC). */
 export type WorkspaceRole = 'admin' | 'operator' | 'viewer';
 
+/** Regra de apuração do custo dos produtos agrupados dentro de um kit. */
 export type KitPricingMode = 'sum' | 'average';
 
+/** Empresa (workspace) que isola produtos, clientes, vendas e equipe. */
 export interface Workspace {
   id: string;
   ownerId: string;
@@ -38,6 +54,7 @@ export interface Workspace {
   updatedAtMs: number;
 }
 
+/** Integrante vinculado a uma empresa com seu respectivo nível de acesso. */
 export interface WorkspaceMember {
   workspaceId: string;
   uid: string;
@@ -48,6 +65,7 @@ export interface WorkspaceMember {
   joinedAtMs: number;
 }
 
+/** Convite enviado por e-mail Google para entrada de novo colaborador na empresa. */
 export interface WorkspaceInvite {
   id: string;
   workspaceId: string;
@@ -60,6 +78,7 @@ export interface WorkspaceInvite {
   createdAtMs: number;
 }
 
+/** Vínculo resumido do usuário autenticado com uma empresa para troca rápida de contexto. */
 export interface UserMembership {
   workspaceId: string;
   workspaceName: string;
@@ -67,6 +86,10 @@ export interface UserMembership {
   joinedAtMs: number;
 }
 
+/**
+ * Produto ou kit comercializado pela empresa.
+ * Valores monetários são armazenados sempre em centavos inteiros (`*Cents`) para evitar erros de ponto flutuante.
+ */
 export interface Product {
   id: string;
   ownerId: string;
@@ -74,19 +97,28 @@ export interface Product {
   sku: string;
   category: string;
   unit: string;
+  /** Preço de venda unitário em centavos. */
   unitPriceCents: number;
+  /** Custo unitário em centavos (calculado por receita, por kit ou informado manualmente). */
   costPriceCents?: number;
+  /** Rendimento do lote da receita em unidades do produto. */
   recipeYield?: number;
+  /** Observações livres de preparo ou ficha técnica. */
   recipeNotes?: string;
+  /** Indica se a ficha técnica/receita foi marcada como concluída. */
   recipeCompleted?: boolean;
+  /** Indica se o item é um kit composto por outros produtos. */
   isKit?: boolean;
+  /** Modo de cálculo do custo do kit (`sum` = soma, `average` = média proporcional). */
   kitPricingMode?: KitPricingMode;
   active: boolean;
+  /** Controla se o produto aparece nas opções de seleção em Nova Venda. */
   showInSales?: boolean;
   createdAtMs: number;
   updatedAtMs: number;
 }
 
+/** Dados de entrada para cadastro ou atualização de produto. */
 export interface ProductInput {
   name: string;
   sku: string;
@@ -103,6 +135,7 @@ export interface ProductInput {
   showInSales?: boolean;
 }
 
+/** Insumo/ingrediente utilizado em receitas de produtos ou como custo adicional de kits. */
 export interface Ingredient {
   id: string;
   ownerId: string;
@@ -115,6 +148,7 @@ export interface Ingredient {
   updatedAtMs: number;
 }
 
+/** Dados de entrada para cadastro de ingrediente ou registro de nova compra de insumo. */
 export interface IngredientInput {
   name: string;
   unit: MeasureUnit;
@@ -124,6 +158,7 @@ export interface IngredientInput {
   recordedDate?: string;
 }
 
+/** Registro imutável de histórico de preço de compra de um ingrediente. */
 export interface IngredientPriceHistoryEntry {
   id: string;
   ownerId: string;
@@ -137,6 +172,7 @@ export interface IngredientPriceHistoryEntry {
   createdAtMs: number;
 }
 
+/** Item vinculado à receita (ficha técnica) de um produto ou como insumo extra de um kit. */
 export interface RecipeItem {
   id: string;
   ownerId: string;
@@ -149,12 +185,14 @@ export interface RecipeItem {
   updatedAtMs: number;
 }
 
+/** Dados de entrada de uma linha de ingrediente na receita. */
 export interface RecipeItemInput {
   ingredientId: string;
   quantity: number;
   unit: MeasureUnit;
 }
 
+/** Componente (produto filho) pertencente à composição de um kit. */
 export interface KitItem {
   id: string;
   ownerId: string;
@@ -167,11 +205,13 @@ export interface KitItem {
   updatedAtMs: number;
 }
 
+/** Dados de entrada de um produto componente ao salvar um kit. */
 export interface KitItemInput {
   componentProductId: string;
   quantity: number;
 }
 
+/** Cliente cadastrado na empresa para controle de vendas a prazo e recebimentos. */
 export interface Customer {
   id: string;
   ownerId: string;
@@ -180,11 +220,13 @@ export interface Customer {
   document: string;
   address: string;
   notes: string;
+  /** Limite de crédito em centavos (0 indica sem limite configurado). */
   creditLimitCents: number;
   createdAtMs: number;
   updatedAtMs: number;
 }
 
+/** Dados de entrada para criação ou edição de cliente. */
 export interface CustomerInput {
   name: string;
   phone: string;
@@ -194,6 +236,7 @@ export interface CustomerInput {
   creditLimitCents: number;
 }
 
+/** Cabeçalho de uma venda registrada no livro-razão. */
 export interface Sale {
   id: string;
   ownerId: string;
@@ -202,6 +245,7 @@ export interface Sale {
   saleDate: string; // YYYY-MM-DD
   dueDate: string; // YYYY-MM-DD
   discountCents?: number;
+  /** Custo total apurado no momento da venda para preservar o lucro histórico. */
   costTotalCents?: number;
   totalCents: number;
   itemCount: number;
@@ -211,6 +255,7 @@ export interface Sale {
   updatedAtMs: number;
 }
 
+/** Item individual pertencente a uma venda (preserva snapshot de preço, unidade e custo histórico). */
 export interface SaleItem {
   id: string;
   ownerId: string;
@@ -229,6 +274,7 @@ export interface SaleItem {
   createdAtMs: number;
 }
 
+/** Rascunho de linha de produto antes do envio de uma venda. */
 export interface SaleLineDraft {
   productId: string;
   productNameSnapshot: string;
@@ -238,6 +284,7 @@ export interface SaleLineDraft {
   unitCostCents?: number;
 }
 
+/** Payload completo para registro ou edição de venda (com opção de baixa automática à vista). */
 export interface SaleInput {
   customerId: string;
   saleDate: string;
@@ -250,6 +297,7 @@ export interface SaleInput {
   };
 }
 
+/** Pagamento recebido de cliente e abatido do saldo devedor geral (FIFO por vencimento). */
 export interface Payment {
   id: string;
   ownerId: string;
@@ -261,6 +309,7 @@ export interface Payment {
   createdAtMs: number;
 }
 
+/** Dados de entrada para registro de novo recebimento. */
 export interface PaymentInput {
   customerId: string;
   amountCents: number;
@@ -269,8 +318,10 @@ export interface PaymentInput {
   notes: string;
 }
 
+/** Classificação consolidada da situação financeira de um cliente. */
 export type CustomerDebtStatus = 'quitado' | 'em_dia' | 'em_atraso' | 'credito';
 
+/** Resumo financeiro calculado em tempo real para um cliente. */
 export interface CustomerBalanceSummary {
   customer: Customer;
   totalPurchasedCents: number;
@@ -286,6 +337,7 @@ export interface CustomerBalanceSummary {
   creditLimitExceeded: boolean;
 }
 
+/** Lançamento cronológico (débito ou crédito) exibido no extrato do cliente. */
 export interface StatementLedgerEntry {
   id: string;
   date: string;
@@ -299,6 +351,7 @@ export interface StatementLedgerEntry {
   runningBalanceCents: number;
 }
 
+/** Extrato completo consolidado para visualização, impressão ou envio ao cliente. */
 export interface CustomerStatement {
   summary: CustomerBalanceSummary;
   sales: Array<Sale & { items: SaleItem[]; isOverdue: boolean; unpaidPortionCents: number }>;
@@ -308,8 +361,10 @@ export interface CustomerStatement {
   generatedAtIso: string;
 }
 
+/** Origem de um evento registrado no log de diagnóstico do sistema. */
 export type AppErrorSource = 'firestore' | 'runtime' | 'promise' | 'boundary' | 'action';
 
+/** Entrada de erro armazenada localmente e sincronizada na nuvem para auditoria técnica. */
 export interface AppErrorLogEntry {
   id: string;
   workspaceId: string | null;

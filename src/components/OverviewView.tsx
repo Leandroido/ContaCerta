@@ -44,6 +44,11 @@ const EMPTY_CUSTOMER_FORM = {
   notes: '',
 };
 
+/**
+ * Painel de Visão Geral (Resumo Financeiro) da empresa ativa.
+ * Apresenta total a receber, inadimplência, clientes com saldo pendente, convites recebidos
+ * e ações rápidas para registrar vendas, pagamentos ou popular dados de demonstração.
+ */
 export function OverviewView({
   loading,
   canEdit,

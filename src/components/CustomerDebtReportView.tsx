@@ -51,6 +51,11 @@ interface SharePreviewState {
   customerName: string;
 }
 
+/**
+ * Tela de Relatório e Extrato Individual de Saldo Devedor por Cliente.
+ * Gera visualização detalhada com logotipo e chave Pix da empresa, além de exportação
+ * em imagem (PNG) e compartilhamento direto pelo WhatsApp.
+ */
 export function CustomerDebtReportView({
   loading,
   canEdit,

@@ -40,6 +40,11 @@ interface SalesAndReceivablesViewProps {
   onDeletePayment: (paymentId: string) => Promise<void>;
 }
 
+/**
+ * Tela de acompanhamento de Vendas, Itens Vendidos, Pagamentos e Valores a Receber.
+ * Inclui seletor de cliente com busca integrada (nome, telefone ou CPF/CNPJ), gráficos analíticos,
+ * apuração de lucro no período e filtros de data por aba.
+ */
 export function SalesAndReceivablesView({
   loading,
   canEdit,

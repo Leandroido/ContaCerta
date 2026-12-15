@@ -345,6 +345,16 @@ type CollectionKey =
   | 'saleItems'
   | 'payments';
 
+/**
+ * Hook central de dados financeiros e operacionais da empresa ativa no Firestore.
+ *
+ * Responsabilidades:
+ * - Assinatura paginada e em tempo real de produtos, unidades personalizadas, ingredientes,
+ *   histórico de preços, receitas, kits, clientes, vendas, itens de venda e pagamentos.
+ * - Mutações atômicas em lote (`writeBatch`) com recálculo em cascata para receitas e kits.
+ * - Proteção contra criação duplicada concorrente (deduplicação em voo) e ressincronização
+ *   automática dos custos de kits ao carregar os dados.
+ */
 export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceRole) {
   const { authReady, user } = useAuth();
   const uid = user?.uid ?? null;

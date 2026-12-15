@@ -1,8 +1,19 @@
+/**
+ * Configuração e inicialização do Firebase (Auth e Firestore) para o ContaCerta.
+ *
+ * Segurança e boas práticas para GitHub:
+ * - Este módulo carrega as credenciais públicas de cliente prioritariamente de variáveis
+ *   de ambiente (`VITE_FIREBASE_*`) ou do arquivo local `firebase-applet-config.json`
+ *   (ignorado pelo `.gitignore` para evitar envio de chaves em repositórios públicos).
+ * - Nenhum segredo privado de servidor (como chaves de API privadas ou senhas) deve
+ *   ser armazenado neste arquivo.
+ */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore, serverTimestamp, setDoc } from 'firebase/firestore';
 import { recordErrorLog, registerCloudErrorWriter } from '@/src/lib/errorLog';
 
+/** Estrutura esperada no arquivo local `firebase-applet-config.json`. */
 interface FirebaseAppletConfigFile {
   apiKey?: string;
   authDomain?: string;
@@ -14,6 +25,7 @@ interface FirebaseAppletConfigFile {
   firestoreDatabaseId?: string;
 }
 
+// Importação opcional via Vite glob: permite que o build funcione mesmo quando o arquivo JSON local não existir (ex.: clone limpo do GitHub).
 const configModules = import.meta.glob<{ default: FirebaseAppletConfigFile }>(
   '/firebase-applet-config.json',
   { eager: true }
@@ -38,9 +50,13 @@ const databaseId =
   fileConfig.firestoreDatabaseId ||
   'ai-studio-27a80cb7-cec9-4d3a-ba69-6160b511c655';
 
+/** Instância principal do Firestore vinculada ao banco da aplicação. */
 export const db = getFirestore(app, databaseId);
+
+/** Instância principal do Firebase Authentication. */
 export const auth = getAuth(app);
 
+// Registra o gravador remoto de logs de erro na subcoleção `errorLogs` da empresa ativa.
 registerCloudErrorWriter(async (entry) => {
   if (!auth.currentUser?.emailVerified) return;
   if (auth.currentUser.uid !== entry.ownerId) return;
@@ -56,14 +72,18 @@ registerCloudErrorWriter(async (entry) => {
     createdAt: serverTimestamp(),
   });
 });
+
+/** Provedor padrão de autenticação Google. */
 export const googleProvider = new GoogleAuthProvider();
 
+/** Escopos OAuth adicionais solicitados apenas quando o usuário opta por enviar convite via Gmail. */
 export const SCOPES = ['https://www.googleapis.com/auth/gmail.send'];
 export const gmailProvider = new GoogleAuthProvider();
 for (const scope of SCOPES) {
   gmailProvider.addScope(scope);
 }
 
+/** Tipos de operação rastreados nos relatórios estruturados de erro do Firestore. */
 export enum OperationType {
   CREATE = 'create',
   UPDATE = 'update',
@@ -73,6 +93,7 @@ export enum OperationType {
   WRITE = 'write',
 }
 
+/** Contexto estruturado anexado a falhas de leitura/escrita no Firestore. */
 export interface FirestoreErrorInfo {
   error: string;
   operationType: OperationType;
@@ -90,6 +111,10 @@ export interface FirestoreErrorInfo {
   };
 }
 
+/**
+ * Monta e registra um erro detalhado de operação no Firestore, preservando o contexto
+ * do usuário autenticado e gravando o evento no log de diagnóstico local/nuvem.
+ */
 export function createFirestoreError(error: unknown, operationType: OperationType, path: string | null): Error {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -122,10 +147,15 @@ export function createFirestoreError(error: unknown, operationType: OperationTyp
   return new Error(serialized);
 }
 
+/** Registra o erro estruturado do Firestore e interrompe o fluxo atual lançando exceção. */
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
   throw createFirestoreError(error, operationType, path);
 }
 
+/**
+ * Verifica a conectividade ativa com o servidor do Firestore na inicialização
+ * para identificar rapidamente estados offline ou falhas de configuração.
+ */
 export async function testConnection(): Promise<void> {
   if (!auth.currentUser) return;
   try {

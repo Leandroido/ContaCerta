@@ -1,3 +1,8 @@
+/**
+ * Contexto React de autenticação do ContaCerta.
+ * Gerencia a sessão do usuário via Google (Firebase Auth) e a autorização
+ * temporária em memória para envio de convites pelo Gmail.
+ */
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import {
   GoogleAuthProvider,
@@ -9,9 +14,10 @@ import {
 } from 'firebase/auth';
 import { auth, gmailProvider, googleProvider } from '@/src/lib/firebase';
 
-// In-memory only cache for Gmail OAuth access token (never stored in localStorage/sessionStorage)
+// Cache exclusivo em memória para o token OAuth do Gmail (nunca persistido em localStorage/sessionStorage por segurança).
 let cachedGmailAccessToken: string | null = null;
 
+/** Contrato exposto pelo contexto de autenticação para os componentes filhos. */
 interface AuthContextValue {
   authReady: boolean;
   user: User | null;
@@ -26,6 +32,10 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/**
+ * Provedor raiz de autenticação que observa mudanças de sessão no Firebase Auth
+ * e disponibiliza ações de login, logout e autorização sob demanda do Gmail.
+ */
 export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -36,6 +46,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser((prev) => {
+        // Limpa o token do Gmail em memória caso o usuário faça logout ou troque de conta.
         if (!nextUser || (prev && prev.uid !== nextUser.uid)) {
           cachedGmailAccessToken = null;
           setHasGmailAccess(false);
@@ -47,6 +58,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     return unsubscribe;
   }, []);
 
+  /** Inicia o login com conta Google via popup do Firebase Auth. */
   async function signInWithGoogle() {
     setAuthError(null);
     setSigningIn(true);
@@ -62,6 +74,10 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  /**
+   * Solicita autorização explícita do usuário para envio de e-mail via Gmail API.
+   * O token obtido permanece apenas em memória durante a sessão atual.
+   */
   async function authorizeGmailSend(): Promise<string> {
     if (cachedGmailAccessToken) {
       return cachedGmailAccessToken;
@@ -100,11 +116,13 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
+  /** Revoga o token em memória do Gmail caso expire ou falhe no envio. */
   function clearGmailAccess() {
     cachedGmailAccessToken = null;
     setHasGmailAccess(false);
   }
 
+  /** Encerra a sessão no Firebase Auth e limpa credenciais temporárias em memória. */
   async function signOutUser() {
     cachedGmailAccessToken = null;
     setHasGmailAccess(false);
@@ -130,6 +148,7 @@ export function FirebaseProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Hook utilitário para acessar o contexto de autenticação dentro do `FirebaseProvider`. */
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
   if (!ctx) {

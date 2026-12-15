@@ -1,3 +1,9 @@
+/**
+ * Componente raiz autenticado do ContaCerta.
+ * Coordena o controle de acesso por empresa, aceitação de convites pendentes,
+ * navegação entre módulos (Visão Geral, Produtos, Clientes, Vendas, Relatórios e Equipe)
+ * e abertura global dos modais de venda e pagamento.
+ */
 import { useEffect, useRef, useState } from 'react';
 import { Building2, Check, LogOut, ShieldAlert, X } from 'lucide-react';
 import { AppShell, type AppSection } from '@/src/components/AppShell';
@@ -16,6 +22,10 @@ import { useLedgerData } from '@/src/hooks/useLedgerData';
 import { useWorkspace } from '@/src/hooks/useWorkspace';
 import { WORKSPACE_ROLE_LABELS } from '@/src/lib/ledger';
 
+/**
+ * Gerencia o ciclo de vida pós-login: valida vínculo com empresa, exibe tela
+ * de convites quando necessário e renderiza a seção ativa do livro-razão.
+ */
 function AuthenticatedWorkspace() {
   const { authReady, user, hasGmailAccess, authorizeGmailSend, clearGmailAccess, signOutUser } = useAuth();
   const workspace = useWorkspace();

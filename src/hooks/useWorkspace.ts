@@ -43,6 +43,11 @@ function tsToMs(val: unknown): number {
   return Date.now();
 }
 
+/**
+ * Hook de gerenciamento de empresas (workspaces), membros, convites e logotipo em nuvem.
+ * Controla o contexto da empresa ativa, permissões RBAC (`admin`, `operator`, `viewer`),
+ * convites pendentes por e-mail e leitura dos logs de erro da empresa.
+ */
 export function useWorkspace() {
   const { authReady, user } = useAuth();
   const uid = user?.uid ?? null;

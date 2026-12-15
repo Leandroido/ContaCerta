@@ -127,6 +127,11 @@ function formatQtyText(qty: number): string {
   return String(qty).replace('.', ',');
 }
 
+/**
+ * Tela de gestão do catálogo de Produtos, Kits, Receitas (Fichas Técnicas) e Ingredientes.
+ * Oferece busca, filtro por categoria, duplicação de produtos/kits, conversão entre produto e kit,
+ * histórico de preços de insumos e entrada de compras múltiplas.
+ */
 export function ProductsView({
   loading,
   canEdit,
