@@ -92,7 +92,7 @@ export default defineConfig(({ command }) => {
           type: 'module',
         },
       }),
-      // Emits build-meta.json only when running `vite build` so open windows only update on new builds.
+      // Gera `dist/build-meta.json` apenas em `vite build` para que as janelas abertas atualizem somente quando houver nova build.
       {
         name: 'emit-build-metadata',
         apply: 'build',

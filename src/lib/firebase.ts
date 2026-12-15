@@ -10,7 +10,14 @@
  */
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, serverTimestamp, setDoc } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
 import { recordErrorLog, registerCloudErrorWriter } from '@/src/lib/errorLog';
 
 /** Estrutura esperada no arquivo local `firebase-applet-config.json`. */
@@ -50,8 +57,30 @@ const databaseId =
   fileConfig.firestoreDatabaseId ||
   'ai-studio-27a80cb7-cec9-4d3a-ba69-6160b511c655';
 
+/**
+ * Inicializa o Firestore no navegador com `experimentalForceLongPolling: true` para evitar
+ * quedas e avisos de transporte no stream WebChannel (`RPC 'Listen' stream transport errored`)
+ * atrás de proxies, iframes e redes instáveis.
+ */
+function createFirestoreInstance() {
+  if (typeof window === 'undefined') {
+    return getFirestore(app, databaseId);
+  }
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalForceLongPolling: true,
+      },
+      databaseId
+    );
+  } catch {
+    return getFirestore(app, databaseId);
+  }
+}
+
 /** Instância principal do Firestore vinculada ao banco da aplicação. */
-export const db = getFirestore(app, databaseId);
+export const db = createFirestoreInstance();
 
 /** Instância principal do Firebase Authentication. */
 export const auth = getAuth(app);

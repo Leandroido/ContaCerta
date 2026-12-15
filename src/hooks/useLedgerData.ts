@@ -522,6 +522,7 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       let tailLoaded = false;
       let tailLoading = false;
       let retriedPermission = false;
+      let retriedTransient = false;
       let retryTimeoutId: number | null = null;
       let unsubPage1: (() => void) | null = null;
       let unsubRecent: (() => void) | null = null;
@@ -550,6 +551,17 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
               attachSubs();
             }
           }, 1800);
+          return;
+        }
+        if ((code === 'unavailable' || code === 'aborted' || code === 'deadline-exceeded') && !retriedTransient) {
+          retriedTransient = true;
+          clearSubs();
+          retryTimeoutId = window.setTimeout(() => {
+            retryTimeoutId = null;
+            if (!cancelled && currentEpoch === epochRef.current) {
+              attachSubs();
+            }
+          }, 2000);
           return;
         }
         setListenerError(createFirestoreError(err, OperationType.LIST, `${basePath}/${opts.collectionName}`));
@@ -596,6 +608,27 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
         }
       }
 
+      /**
+       * Abre o listener auxiliar de alterações recentes apenas quando a coleção
+       * atinge uma página completa (`FIRESTORE_PAGE_SIZE`), evitando dobrar o número
+       * de streams `Listen` ativos em empresas menores.
+       */
+      function attachRecentSub() {
+        if (unsubRecent) return;
+        unsubRecent = onSnapshot(
+          qRecent,
+          (snap) => {
+            if (cancelled || currentEpoch !== epochRef.current) return;
+            const mapped = snap.docs.map(opts.mapper);
+            upsertCollectionItems(opts.map, mapped);
+            if (page1Loaded) {
+              opts.emit();
+            }
+          },
+          handleSubscriptionError
+        );
+      }
+
       function attachSubs() {
         clearSubs();
         unsubPage1 = onSnapshot(
@@ -608,21 +641,11 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
             opts.emit();
             setLoadedFlags((prev) => ({ ...prev, [opts.collectionName]: true }));
 
-            if (snap.docs.length === FIRESTORE_PAGE_SIZE && !tailLoaded && !tailLoading) {
-              void paginateRemainingPages(snap.docs[snap.docs.length - 1]);
-            }
-          },
-          handleSubscriptionError
-        );
-
-        unsubRecent = onSnapshot(
-          qRecent,
-          (snap) => {
-            if (cancelled || currentEpoch !== epochRef.current) return;
-            const mapped = snap.docs.map(opts.mapper);
-            upsertCollectionItems(opts.map, mapped);
-            if (page1Loaded) {
-              opts.emit();
+            if (snap.docs.length === FIRESTORE_PAGE_SIZE) {
+              attachRecentSub();
+              if (!tailLoaded && !tailLoading) {
+                void paginateRemainingPages(snap.docs[snap.docs.length - 1]);
+              }
             }
           },
           handleSubscriptionError

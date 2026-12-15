@@ -72,7 +72,10 @@ import {
   mergeErrorLogs,
   recordErrorLog,
 } from '../src/lib/errorLog.ts';
-import { shouldUpdateWindowForBuild } from '../src/lib/buildUpdatePolicy.ts';
+import {
+  canReloadWindowFromServiceWorker,
+  shouldUpdateWindowForBuild,
+} from '../src/lib/buildUpdatePolicy.ts';
 import {
   buildIngredientPriceChartSeries,
   computeNormalizedUnitCostCents,
@@ -1380,6 +1383,45 @@ describe('Log de erros e atualização de janela somente em nova build', () => {
         currentBuildId: '2026-12-13T15-00-00',
         remoteBuildId: '2026-12-13T15-10-00',
         lastAppliedBuildId: null,
+      }),
+      true
+    );
+    assert.equal(
+      shouldUpdateWindowForBuild({
+        isDev: false,
+        currentBuildId: '2026-12-13T15-00-00',
+        remoteBuildId: '   ',
+        lastAppliedBuildId: null,
+      }),
+      false
+    );
+    assert.equal(
+      shouldUpdateWindowForBuild({
+        isDev: false,
+        currentBuildId: '2026-12-13T15-00-00',
+        remoteBuildId: 'dev',
+        lastAppliedBuildId: null,
+      }),
+      false
+    );
+    assert.equal(
+      canReloadWindowFromServiceWorker({
+        isDev: true,
+        approvedBuildReload: true,
+      }),
+      false
+    );
+    assert.equal(
+      canReloadWindowFromServiceWorker({
+        isDev: false,
+        approvedBuildReload: false,
+      }),
+      false
+    );
+    assert.equal(
+      canReloadWindowFromServiceWorker({
+        isDev: false,
+        approvedBuildReload: true,
       }),
       true
     );
