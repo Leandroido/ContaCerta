@@ -97,7 +97,7 @@ export function AppShell({
   const isMoreSectionActive = activeSection === 'report' || activeSection === 'team';
 
   const renderSidebarFooter = () => (
-    <div className="p-4 border-t border-slate-200 space-y-3">
+    <div className="p-4 border-t border-slate-200 space-y-3 shrink-0">
       {memberships.length > 1 && (
         <div>
           <label className="block text-xs text-slate-500 mb-1">Empresa ativa</label>
@@ -136,15 +136,15 @@ export function AppShell({
 
   return (
     <div className="min-h-screen print:min-h-0 print:block bg-slate-50 text-slate-900 flex">
-      {/* Desktop Sidebar */}
-      <aside className="no-print hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200">
-        <div className="h-16 px-6 flex items-center border-b border-slate-200">
+      {/* Menu lateral fixo em telas grandes (sempre visível ao rolar a página) */}
+      <aside className="no-print hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 lg:left-0 lg:w-64 lg:z-30 bg-white border-r border-slate-200">
+        <div className="h-16 px-6 flex items-center border-b border-slate-200 shrink-0">
           <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
             ContaCerta
           </span>
         </div>
 
-        <nav className="flex-1 px-3 py-5 space-y-1" aria-label="Navegação principal">
+        <nav className="flex-1 px-3 py-5 space-y-1 overflow-y-auto" aria-label="Navegação principal">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
@@ -224,8 +224,8 @@ export function AppShell({
         </div>
       )}
 
-      {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col print:block">
+      {/* Área principal deslocada pela largura do menu fixo em telas grandes */}
+      <div className="flex-1 min-w-0 lg:pl-64 flex flex-col print:block print:pl-0">
         {/* Top Bar */}
         <header className="no-print h-14 sm:h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-3 sm:gap-8 shrink-0">
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
