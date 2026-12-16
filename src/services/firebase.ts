@@ -21,7 +21,6 @@ interface FirebaseAppletConfigFile {
   storageBucket?: string;
   messagingSenderId?: string;
   appId?: string;
-  measurementId?: string;
   firestoreDatabaseId?: string;
 }
 
@@ -40,7 +39,6 @@ const firebaseConfig = {
   messagingSenderId:
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
   appId: import.meta.env.VITE_FIREBASE_APP_ID || fileConfig.appId || '',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || fileConfig.measurementId || '',
 };
 
 const app = initializeApp(firebaseConfig);

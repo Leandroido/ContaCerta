@@ -22,7 +22,6 @@ Vari√°veis de ambiente esperadas no `.env` (sem incluir chaves reais no reposit√
 - `VITE_FIREBASE_STORAGE_BUCKET`
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
-- `VITE_FIREBASE_MEASUREMENT_ID`
 - `VITE_FIREBASE_DATABASE_ID`
 
 ## 3. Arquitetura e Pastas
