@@ -10,6 +10,7 @@ interface ImportMetaEnv {
   readonly VITE_FIREBASE_APP_ID?: string;
   readonly VITE_FIREBASE_DATABASE_ID?: string;
   readonly VITE_MASTER_USER_EMAIL?: string;
+  readonly VITE_GEMINI_API_KEY?: string;
 }
 
 interface ImportMeta {
