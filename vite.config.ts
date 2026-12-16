@@ -94,6 +94,7 @@ export default defineConfig(({ command, mode }) => {
               devOptions: {
                 enabled: true,
                 type: 'module',
+                suppressWarnings: true,
               },
             }),
           ]
