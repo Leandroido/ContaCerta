@@ -15,7 +15,16 @@ export function subscribeAuthState(callback: (user: User | null) => void): () =>
   return onAuthStateChanged(auth, callback);
 }
 
+export function isAuthConfigured(): boolean {
+  return Boolean(auth.app.options.apiKey);
+}
+
 export async function signInWithGooglePopup(): Promise<void> {
+  if (!auth.app.options.apiKey) {
+    throw new Error(
+      'Configuração do Firebase ausente no ambiente local. Crie o arquivo .env ou firebase-applet-config.json com suas chaves.'
+    );
+  }
   await signInWithPopup(auth, googleProvider);
 }
 
