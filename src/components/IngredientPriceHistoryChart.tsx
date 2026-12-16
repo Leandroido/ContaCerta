@@ -6,13 +6,14 @@ import {
   formatUnitCostCentsBRL,
   getSuggestedCustomStartDate,
   type IngredientHistoryChartMode,
-} from '@/src/lib/ingredientAnalytics';
-import { formatBRL, formatDateBR, getTodayISODate } from '@/src/lib/ledger';
+} from '@/src/utils/ingredientAnalytics';
+import { formatBRL, formatDateBR, getTodayISODate, type CustomUnitConversionSpec } from '@/src/utils/ledger';
 import type { IngredientPriceHistoryEntry, MeasureUnit } from '@/src/types/ledger';
 
 interface IngredientPriceHistoryChartProps {
   entries: IngredientPriceHistoryEntry[];
   targetUnit: MeasureUnit;
+  customUnits?: ReadonlyArray<CustomUnitConversionSpec>;
   selectedEntryId: string | null;
   onSelectEntry: (entryId: string | null) => void;
 }
@@ -39,9 +40,14 @@ function formatYAxisBRL(costCents: number): string {
   }).format(costCents / 100);
 }
 
+/**
+ * Gráfico de evolução de custo normalizado de um ingrediente ao longo do tempo.
+ * Considera conversões métricas e fatores de conversão cadastrados na empresa.
+ */
 export function IngredientPriceHistoryChart({
   entries,
   targetUnit,
+  customUnits = [],
   selectedEntryId,
   onSelectEntry,
 }: IngredientPriceHistoryChartProps) {
@@ -58,8 +64,9 @@ export function IngredientPriceHistoryChart({
         customEndDate,
         todayIso,
         lastPurchasesLimit: 6,
+        customUnits,
       }),
-    [entries, targetUnit, mode, customStartDate, customEndDate, todayIso]
+    [entries, targetUnit, mode, customStartDate, customEndDate, todayIso, customUnits]
   );
 
   // Keep active point synced with latest point if none selected or filtered out

@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { recordErrorLog } from '@/src/lib/errorLog';
+import { recordErrorLog } from '@/src/services/errorLogService';
 
 interface State {
   hasError: boolean;

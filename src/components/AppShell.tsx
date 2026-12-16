@@ -7,6 +7,7 @@ import {
   Package,
   Plus,
   Receipt,
+  Settings,
   Users,
   UserPlus,
   X,
@@ -14,10 +15,10 @@ import {
 import type { User } from 'firebase/auth';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
-import { WORKSPACE_ROLE_LABELS } from '@/src/lib/ledger';
+import { WORKSPACE_ROLE_LABELS } from '@/src/utils/ledger';
 import type { UserMembership, WorkspaceRole } from '@/src/types/ledger';
 
-export type AppSection = 'overview' | 'sales' | 'products' | 'customers' | 'report' | 'team';
+export type AppSection = 'overview' | 'sales' | 'products' | 'customers' | 'report' | 'team' | 'settings';
 
 interface AppShellProps {
   activeSection: AppSection;
@@ -43,6 +44,7 @@ const NAV_ITEMS: Array<{ id: AppSection; label: string; icon: React.ComponentTyp
   { id: 'customers', label: 'Clientes', icon: Users },
   { id: 'report', label: 'Relatório Devedor', icon: FileSpreadsheet },
   { id: 'team', label: 'Equipe e Acesso', icon: UserPlus },
+  { id: 'settings', label: 'Configurações', icon: Settings },
 ];
 
 const MOBILE_BOTTOM_TABS: Array<{ id: AppSection; shortLabel: string; icon: React.ComponentType<{ className?: string }> }> = [
@@ -59,6 +61,7 @@ const SECTION_BREADCRUMB: Record<AppSection, string> = {
   customers: 'Cadastro de Clientes',
   report: 'Relatório de Saldo Devedor Individual',
   team: 'Equipe e Acesso Compartilhado',
+  settings: 'Configurações da Empresa e Sistema',
 };
 
 const SECTION_SHORT_TITLE: Record<AppSection, string> = {
@@ -68,6 +71,7 @@ const SECTION_SHORT_TITLE: Record<AppSection, string> = {
   customers: 'Clientes',
   report: 'Relatório Devedor',
   team: 'Equipe e Acesso',
+  settings: 'Configurações',
 };
 
 export function AppShell({
@@ -94,7 +98,8 @@ export function AppShell({
   };
 
   const roleLabel = isMaster ? 'Master' : WORKSPACE_ROLE_LABELS[activeRole];
-  const isMoreSectionActive = activeSection === 'report' || activeSection === 'team';
+  const isMoreSectionActive =
+    activeSection === 'report' || activeSection === 'team' || activeSection === 'settings';
 
   const renderSidebarFooter = () => (
     <div className="p-4 border-t border-slate-200 space-y-3 shrink-0">

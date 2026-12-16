@@ -1,7 +1,7 @@
 /**
  * Modelos de dados e contratos TypeScript do domínio ContaCerta.
  * Todas as estruturas refletem os documentos armazenados no Firestore
- * (coleções sob `/workspaces/{workspaceId}`) e são validadas em `src/lib/ledger.ts`.
+ * (coleções sob `/workspaces/{workspaceId}`) e são validadas em `src/utils/ledger.ts`.
  */
 
 /** Unidades padrão de venda de produtos (permite extensão com códigos personalizados). */
@@ -16,12 +16,16 @@ export interface UnitOption {
   label: string;
 }
 
-/** Unidade personalizada cadastrada pela empresa no catálogo. */
+/** Unidade personalizada cadastrada pela empresa no catálogo, com suporte opcional a fator de conversão. */
 export interface CustomUnit {
   id: string;
   ownerId: string;
   code: string;
   label: string;
+  /** Quantidade equivalente na unidade base (ex.: 12 quando 1 cx = 12 un). */
+  conversionQuantity?: number;
+  /** Sigla da unidade de destino da conversão (ex.: "un", "g", "ml"). */
+  conversionBaseUnit?: MeasureUnit;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -30,6 +34,10 @@ export interface CustomUnit {
 export interface CustomUnitInput {
   code: string;
   label?: string;
+  /** Quantidade equivalente na unidade base (opcional). */
+  conversionQuantity?: number;
+  /** Sigla da unidade base de conversão (opcional). */
+  conversionBaseUnit?: MeasureUnit;
 }
 
 /** Categoria de produto configurável no banco de dados da empresa. */
@@ -240,6 +248,25 @@ export interface RecipeItemInput {
   unit: MeasureUnit;
 }
 
+/** Detalhamento de custo de uma linha de ingrediente da receita. */
+export interface RecipeLineCostBreakdown {
+  ingredientId: string;
+  compatible: boolean;
+  missingIngredient: boolean;
+  exactCents: number;
+  roundedCents: number;
+}
+
+/** Resumo consolidado do custo de uma receita técnica. */
+export interface RecipeCostSummary {
+  batchCostCents: number;
+  unitCostCents: number;
+  recipeYield: number;
+  hasIncompatibleUnits: boolean;
+  missingIngredientsCount: number;
+  lines: RecipeLineCostBreakdown[];
+}
+
 /** Componente (produto filho) pertencente à composição de um kit. */
 export interface KitItem {
   id: string;
@@ -270,6 +297,10 @@ export interface Customer {
   notes: string;
   /** Limite de crédito em centavos (0 indica sem limite configurado). */
   creditLimitCents: number;
+  /** Data ISO (YYYY-MM-DD) do último contato de cobrança registrado. */
+  lastContactDate?: string;
+  /** Nota resumida do último contato de cobrança realizado. */
+  lastContactNote?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }

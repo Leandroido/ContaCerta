@@ -3,16 +3,13 @@
  * Registra os capturadores globais de erro, inicializa a verificação de novas builds
  * e monta a árvore React principal no elemento `#root`.
  */
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import {initAppBuildUpdater} from './lib/appUpdate';
-import {installGlobalErrorHandlers} from './lib/errorLog';
+import { initAppBuildUpdater } from '@/src/services/appUpdateService';
+import { installGlobalErrorHandlers } from '@/src/services/errorLogService';
 
-// Instala ouvintes globais para exceções não tratadas e promessas rejeitadas.
 installGlobalErrorHandlers();
-// Monitora atualizações publicadas do aplicativo sem recarregar a página indevidamente.
 initAppBuildUpdater();
 
 createRoot(document.getElementById('root')!).render(<App />);
-

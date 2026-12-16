@@ -1,13 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { BarChart3, Calendar, Package } from 'lucide-react';
-import { formatBRL, formatDateBR, getTodayISODate } from '@/src/lib/ledger';
+import { formatBRL, formatDateBR, getTodayISODate } from '@/src/utils/ledger';
 import {
-  buildItemQuantitySeries,
+  buildItemRevenueSeries,
   buildMonthlySalesSeries,
   formatQuantityBR,
   getPeriodRangeForPreset,
   type PeriodPreset,
-} from '@/src/lib/salesAnalytics';
+} from '@/src/utils/salesAnalytics';
 import type { Sale, SaleItem } from '@/src/types/ledger';
 
 interface SalesAnalyticsChartsProps {
@@ -67,8 +67,8 @@ export function SalesAnalyticsCharts({
   const itemsEffectiveStart = itemChartScope === 'current_month' ? currentMonthRange.startDate : effectiveStart;
   const itemsEffectiveEnd = itemChartScope === 'current_month' ? currentMonthRange.endDate : effectiveEnd;
 
-  const itemQuantities = useMemo(
-    () => buildItemQuantitySeries(saleItems, sales, itemsEffectiveStart, itemsEffectiveEnd, selectedCustomerId),
+  const itemRevenues = useMemo(
+    () => buildItemRevenueSeries(saleItems, sales, itemsEffectiveStart, itemsEffectiveEnd, selectedCustomerId),
     [saleItems, sales, itemsEffectiveStart, itemsEffectiveEnd, selectedCustomerId]
   );
 
@@ -84,8 +84,8 @@ export function SalesAnalyticsCharts({
     return nonEmpty ?? monthlySales[monthlySales.length - 1] ?? null;
   }, [activeSalesMonth, monthlySales]);
 
-  const visibleItems = itemQuantities.slice(0, 10);
-  const maxItemQty = Math.max(1, ...visibleItems.map((i) => i.totalQuantity));
+  const visibleItems = itemRevenues.slice(0, 10);
+  const maxItemCents = Math.max(100, ...visibleItems.map((i) => i.totalCents));
 
   return (
     <section className="space-y-4" aria-label="Análise e gráficos de vendas">
@@ -241,13 +241,13 @@ export function SalesAnalyticsCharts({
           )}
         </div>
 
-        {/* Chart 2: Quantity Sold by Item */}
+        {/* Chart 2: Total Revenue Sold by Item */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col justify-between space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
                 <Package className="w-4 h-4 text-slate-700 shrink-0" />
-                <h3 className="text-sm font-semibold text-slate-900">Quantidade por Item Vendido</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Total por Item Vendido</h3>
               </div>
               <p className="text-xs text-slate-500 mt-0.5">
                 {itemChartScope === 'current_month'
@@ -289,17 +289,16 @@ export function SalesAnalyticsCharts({
           ) : (
             <div className="space-y-2.5">
               {visibleItems.map((item) => {
-                const widthPct = Math.max(4, Math.round((item.totalQuantity / maxItemQty) * 100));
+                const widthPct =
+                  item.totalCents > 0 ? Math.max(4, Math.round((item.totalCents / maxItemCents) * 100)) : 0;
                 return (
                   <div key={item.key} className="space-y-1">
                     <div className="flex items-baseline justify-between gap-2 text-xs">
                       <span className="font-medium text-slate-800 truncate">{item.name}</span>
                       <span className="font-mono tabular-nums text-slate-700 shrink-0">
-                        <strong className="text-slate-900">
-                          {formatQuantityBR(item.totalQuantity)} {item.unit}
-                        </strong>
+                        <strong className="text-slate-900">{formatBRL(item.totalCents)}</strong>
                         <span className="text-slate-400 mx-1">·</span>
-                        {formatBRL(item.totalCents)}
+                        {formatQuantityBR(item.totalQuantity)} {item.unit}
                       </span>
                     </div>
                     <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">

@@ -1,22 +1,15 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React from 'react';
 import { AlertTriangle, Check, PackagePlus, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
-import { CategorySelectWithCreate } from '@/src/components/CategorySelectWithCreate';
-import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
+import { SaleInlineCustomerForm } from '@/src/components/SaleInlineCustomerForm';
+import { SaleInlineProductForm } from '@/src/components/SaleInlineProductForm';
+import { useSaleModalForm } from '@/src/hooks/useSaleModalForm';
 import {
   BLUEPRINT_LIMITS,
   calculateLineSubtotalCents,
-  centsToInputString,
-  collectProductCategories,
-  filterCustomerBalancesByQuery,
   formatBRL,
-  getFirstDayOfNextMonthISO,
   getPaymentMethodLabel,
-  getTodayISODate,
-  mergePaymentMethodOptions,
-  mergeUnitOptions,
   parseBRLToCents,
-  PRODUCT_UNITS,
-} from '@/src/lib/ledger';
+} from '@/src/utils/ledger';
 import type {
   CustomerBalanceSummary,
   CustomerInput,
@@ -30,7 +23,6 @@ import type {
   Sale,
   SaleInput,
   SaleItem,
-  SaleLineDraft,
   WorkspacePaymentMethod,
 } from '@/src/types/ledger';
 
@@ -56,589 +48,116 @@ interface SaleModalProps {
   onSaleCustomerUsed?: (customerId: string) => void;
 }
 
-interface DraftRow {
-  key: string;
-  productId: string;
-  fallbackName?: string;
-  fallbackUnit?: string;
-  quantityText: string;
-  unitPriceText: string;
-}
-
-function createInitialRows(activeProducts: Product[]): DraftRow[] {
-  const first = activeProducts[0];
-  return [
-    {
-      key: `row-${Date.now()}`,
-      productId: first?.id ?? '',
-      fallbackName: first?.name,
-      fallbackUnit: first?.unit,
-      quantityText: '1',
-      unitPriceText: first ? centsToInputString(first.unitPriceCents) : '',
-    },
-  ];
-}
-
 /**
- * Modal de lançamento e edição de vendas (a prazo ou com baixa automática à vista).
- * Suporta busca rápida de cliente e produto, cadastro inline de cliente/produto,
- * aplicação de desconto, preservação de custo histórico e alerta de limite de crédito.
+ * Modal de lançamento e edição de vendas à vista ou a prazo.
  */
-export function SaleModal({
-  open,
-  onClose,
-  balances,
-  products,
-  categories = [],
-  customUnits = [],
-  paymentMethods = [],
-  initialCustomerId,
-  lastCustomerId,
-  editingSale,
-  editingSaleItems,
-  onCreateSale,
-  onUpdateSale,
-  onDeleteSale,
-  onCreateCustomer,
-  onCreateProduct,
-  onCreateCategory,
-  onCreateCustomUnit,
-  onSaleCustomerUsed,
-}: SaleModalProps) {
-  const isEditing = Boolean(editingSale);
-  const today = getTodayISODate();
+export function SaleModal(props: SaleModalProps) {
+  if (!props.open) return null;
+  return <SaleModalContent {...props} />;
+}
 
-  const [createdCustomers, setCreatedCustomers] = useState<CustomerBalanceSummary[]>([]);
-  const [createdProducts, setCreatedProducts] = useState<Product[]>([]);
+function SaleModalContent(props: SaleModalProps) {
+  const {
+    onClose,
+    paymentMethods = [],
+    onDeleteSale,
+    onCreateCustomer,
+    onCreateProduct,
+    onCreateCategory,
+    onCreateCustomUnit,
+  } = props;
 
-  const productUnitOptions = useMemo(() => mergeUnitOptions(PRODUCT_UNITS, customUnits), [customUnits]);
-  const paymentMethodOptions = useMemo(() => mergePaymentMethodOptions(paymentMethods), [paymentMethods]);
-  const defaultCashMethod: PaymentMethod =
-    paymentMethodOptions.find((m) => m.code === 'pix')?.code ?? paymentMethodOptions[0]?.code ?? 'pix';
-
-  const mergedBalances = useMemo(() => {
-    const existingIds = new Set(balances.map((b) => b.customer.id));
-    const extras = createdCustomers.filter((c) => !existingIds.has(c.customer.id));
-    return [...balances, ...extras].sort((a, b) =>
-      a.customer.name.localeCompare(b.customer.name, 'pt-BR', { sensitivity: 'base' })
-    );
-  }, [balances, createdCustomers]);
-
-  const mergedProducts = useMemo(() => {
-    const existingIds = new Set(products.map((p) => p.id));
-    const extras = createdProducts.filter((p) => !existingIds.has(p.id));
-    return [...products, ...extras].sort((a, b) =>
-      a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
-    );
-  }, [products, createdProducts]);
-
-  const categoryOptions = useMemo(
-    () => collectProductCategories(mergedProducts, categories),
-    [mergedProducts, categories]
-  );
-
-  const activeProducts = useMemo(
-    () => mergedProducts.filter((p) => p.active && p.showInSales !== false),
-    [mergedProducts]
-  );
-
-  const initialSelectedId = editingSale?.customerId || initialCustomerId || '';
-  const initialSelectedSummary = mergedBalances.find((b) => b.customer.id === initialSelectedId) ?? null;
-
-  const [customerId, setCustomerId] = useState(initialSelectedSummary ? initialSelectedId : '');
-  const [customerQuery, setCustomerQuery] = useState(initialSelectedSummary?.customer.name ?? '');
-  const [customerDropdownOpen, setCustomerDropdownOpen] = useState(false);
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
-
-  const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
-  const [newCustomerName, setNewCustomerName] = useState('');
-  const [newCustomerPhone, setNewCustomerPhone] = useState('');
-  const [newCustomerDocument, setNewCustomerDocument] = useState('');
-  const [newCustomerCreditLimitText, setNewCustomerCreditLimitText] = useState('');
-  const [newCustomerError, setNewCustomerError] = useState<string | null>(null);
-  const [savingNewCustomer, setSavingNewCustomer] = useState(false);
-
-  const [showNewProductForm, setShowNewProductForm] = useState(false);
-  const [newProductName, setNewProductName] = useState('');
-  const [newProductUnit, setNewProductUnit] = useState('un');
-  const [newProductPriceText, setNewProductPriceText] = useState('');
-  const [newProductCategory, setNewProductCategory] = useState('Geral');
-  const [newProductSku, setNewProductSku] = useState('');
-  const [newProductError, setNewProductError] = useState<string | null>(null);
-  const [savingNewProduct, setSavingNewProduct] = useState(false);
-
-  const [saleType, setSaleType] = useState<'credit' | 'cash'>('credit');
-  const [cashMethod, setCashMethod] = useState<PaymentMethod>(defaultCashMethod);
-  const [saleDate, setSaleDate] = useState(editingSale?.saleDate || today);
-  const [dueDate, setDueDate] = useState(editingSale?.dueDate || getFirstDayOfNextMonthISO(today));
-  const [dueDateEdited, setDueDateEdited] = useState(Boolean(editingSale));
-  const [discountMode, setDiscountMode] = useState<'brl' | 'percent'>('brl');
-  const [discountText, setDiscountText] = useState(
-    editingSale?.discountCents && editingSale.discountCents > 0
-      ? centsToInputString(editingSale.discountCents)
-      : ''
-  );
-  const [notes, setNotes] = useState(editingSale?.notes || '');
-  const [rowsEdited, setRowsEdited] = useState(Boolean(editingSale));
-  const [rows, setRows] = useState<DraftRow[]>(() => {
-    if (editingSale && editingSaleItems && editingSaleItems.length > 0) {
-      return editingSaleItems.map((item, idx) => ({
-        key: `edit-${item.id}-${idx}`,
-        productId: item.productId,
-        fallbackName: item.productNameSnapshot,
-        fallbackUnit: item.unitSnapshot,
-        quantityText: String(item.quantity),
-        unitPriceText: centsToInputString(item.unitPriceCents),
-      }));
-    }
-    return createInitialRows(activeProducts);
-  });
-  const [submitting, setSubmitting] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [consecutiveSuccess, setConsecutiveSuccess] = useState<string | null>(null);
-
-  const customerInputRef = useRef<HTMLInputElement | null>(null);
-  const newCustomerNameRef = useRef<HTMLInputElement | null>(null);
-  const newProductNameRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    if (!open || isEditing) return;
-    const frame = requestAnimationFrame(() => {
-      customerInputRef.current?.focus();
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [open, isEditing]);
-
-  useEffect(() => {
-    if (showNewCustomerForm) {
-      const frame = requestAnimationFrame(() => {
-        newCustomerNameRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [showNewCustomerForm]);
-
-  useEffect(() => {
-    if (showNewProductForm) {
-      const frame = requestAnimationFrame(() => {
-        newProductNameRef.current?.focus();
-      });
-      return () => cancelAnimationFrame(frame);
-    }
-  }, [showNewProductForm]);
-
-  const selectedSummary = mergedBalances.find((b) => b.customer.id === customerId) ?? null;
-  const lastCustomerSummary =
-    !isEditing && lastCustomerId && lastCustomerId !== customerId
-      ? mergedBalances.find((b) => b.customer.id === lastCustomerId) ?? null
-      : null;
-
-  const filteredCustomers = useMemo(() => {
-    if (selectedSummary && customerQuery.trim() === selectedSummary.customer.name.trim()) {
-      return mergedBalances;
-    }
-    return filterCustomerBalancesByQuery(mergedBalances, customerQuery);
-  }, [mergedBalances, customerQuery, selectedSummary]);
-
-  if (!open) return null;
-
-  function selectCustomer(summary: CustomerBalanceSummary) {
-    setCustomerId(summary.customer.id);
-    setCustomerQuery(summary.customer.name);
-    setCustomerDropdownOpen(false);
-    setHighlightedIndex(0);
-    setShowNewCustomerForm(false);
-    setError(null);
-  }
-
-  function clearSelectedCustomer() {
-    setCustomerId('');
-    setCustomerQuery('');
-    setCustomerDropdownOpen(true);
-    setHighlightedIndex(0);
-    customerInputRef.current?.focus();
-  }
-
-  function handleCustomerInputChange(nextValue: string) {
-    setCustomerQuery(nextValue);
-    setCustomerDropdownOpen(true);
-    setHighlightedIndex(0);
-    if (selectedSummary && nextValue !== selectedSummary.customer.name) {
-      setCustomerId('');
-    }
-  }
-
-  function handleCustomerKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setCustomerDropdownOpen(true);
-      setHighlightedIndex((prev) =>
-        filteredCustomers.length === 0 ? 0 : Math.min(prev + 1, filteredCustomers.length - 1)
-      );
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setHighlightedIndex((prev) => Math.max(prev - 1, 0));
-    } else if (e.key === 'Enter' && customerDropdownOpen && filteredCustomers.length > 0) {
-      e.preventDefault();
-      const target = filteredCustomers[highlightedIndex] ?? filteredCustomers[0];
-      if (target) {
-        selectCustomer(target);
-      }
-    } else if (e.key === 'Escape') {
-      setCustomerDropdownOpen(false);
-    }
-  }
-
-  function openNewCustomerForm(prefillName?: string) {
-    const candidateName = prefillName ?? (selectedSummary ? '' : customerQuery.trim());
-    setNewCustomerName(candidateName);
-    setNewCustomerPhone('');
-    setNewCustomerDocument('');
-    setNewCustomerCreditLimitText('');
-    setNewCustomerError(null);
-    setCustomerDropdownOpen(false);
-    setShowNewCustomerForm(true);
-  }
-
-  async function handleSaveNewCustomer() {
-    if (!onCreateCustomer) return;
-    setNewCustomerError(null);
-
-    let creditLimitCents = 0;
-    if (newCustomerCreditLimitText.trim()) {
-      const parsed = parseBRLToCents(newCustomerCreditLimitText);
-      if (parsed === null) {
-        setNewCustomerError('Informe um limite de crédito válido (ex.: 500,00) ou deixe em branco.');
-        return;
-      }
-      creditLimitCents = parsed;
-    }
-
-    const payload: CustomerInput = {
-      name: newCustomerName.trim(),
-      phone: newCustomerPhone.trim(),
-      document: newCustomerDocument.trim(),
-      address: '',
-      creditLimitCents,
-      notes: '',
-    };
-
-    setSavingNewCustomer(true);
-    try {
-      const newId = await onCreateCustomer(payload);
-      const now = Date.now();
-      const syntheticSummary: CustomerBalanceSummary = {
-        customer: {
-          id: newId,
-          ownerId: '',
-          name: payload.name,
-          phone: payload.phone,
-          document: payload.document,
-          address: '',
-          creditLimitCents: payload.creditLimitCents,
-          notes: '',
-          createdAtMs: now,
-          updatedAtMs: now,
-        },
-        totalPurchasedCents: 0,
-        totalPaidCents: 0,
-        balanceDueCents: 0,
-        overdueCents: 0,
-        openSalesCount: 0,
-        itemsCount: 0,
-        lastSaleDate: null,
-        lastPaymentDate: null,
-        nextDueDate: null,
-        status: 'quitado',
-        creditLimitExceeded: false,
-      };
-      setCreatedCustomers((prev) => [...prev, syntheticSummary]);
-      selectCustomer(syntheticSummary);
-      setConsecutiveSuccess(`Cliente "${payload.name}" cadastrado e selecionado.`);
-    } catch (err) {
-      setNewCustomerError(err instanceof Error ? err.message : 'Erro ao cadastrar cliente.');
-    } finally {
-      setSavingNewCustomer(false);
-    }
-  }
-
-  function openNewProductForm() {
-    setNewProductName('');
-    setNewProductUnit('un');
-    setNewProductPriceText('');
-    setNewProductCategory('Geral');
-    setNewProductSku('');
-    setNewProductError(null);
-    setShowNewProductForm(true);
-  }
-
-  async function handleSaveNewProduct() {
-    if (!onCreateProduct) return;
-    setNewProductError(null);
-
-    const parsedCents = parseBRLToCents(newProductPriceText);
-    if (parsedCents === null) {
-      setNewProductError('Informe um preço válido (ex.: 29,90 ou 0,00).');
-      return;
-    }
-
-    const payload: ProductInput = {
-      name: newProductName.trim(),
-      sku: newProductSku.trim(),
-      category: newProductCategory.trim() || 'Geral',
-      unit: newProductUnit || 'un',
-      unitPriceCents: parsedCents,
-      active: true,
-      showInSales: true,
-    };
-
-    setSavingNewProduct(true);
-    try {
-      const newId = await onCreateProduct(payload);
-      const now = Date.now();
-      const syntheticProduct: Product = {
-        id: newId,
-        ownerId: '',
-        name: payload.name,
-        sku: payload.sku,
-        category: payload.category,
-        unit: payload.unit,
-        unitPriceCents: payload.unitPriceCents,
-        active: true,
-        showInSales: true,
-        createdAtMs: now,
-        updatedAtMs: now,
-      };
-      setCreatedProducts((prev) => [...prev, syntheticProduct]);
-
-      const newRow: DraftRow = {
-        key: `row-${Date.now()}-${rows.length}`,
-        productId: newId,
-        fallbackName: payload.name,
-        fallbackUnit: payload.unit,
-        quantityText: '1',
-        unitPriceText: centsToInputString(payload.unitPriceCents),
-      };
-
-      setRows((prev) => {
-        if (prev.length === 1 && (!prev[0].productId || !rowsEdited)) {
-          return [newRow];
-        }
-        return [...prev, newRow];
-      });
-      setRowsEdited(true);
-      setShowNewProductForm(false);
-      setError(null);
-      setConsecutiveSuccess(`Produto "${payload.name}" cadastrado e adicionado aos itens da venda.`);
-    } catch (err) {
-      setNewProductError(err instanceof Error ? err.message : 'Erro ao cadastrar produto.');
-    } finally {
-      setSavingNewProduct(false);
-    }
-  }
-
-  function handleSelectProduct(rowKey: string, nextProductId: string) {
-    const product = mergedProducts.find((p) => p.id === nextProductId);
-    setRowsEdited(true);
-    setRows((prev) =>
-      prev.map((row) =>
-        row.key === rowKey
-          ? {
-              ...row,
-              productId: nextProductId,
-              fallbackName: product?.name ?? row.fallbackName,
-              fallbackUnit: product?.unit ?? row.fallbackUnit,
-              unitPriceText: product ? centsToInputString(product.unitPriceCents) : row.unitPriceText,
-            }
-          : row
-      )
-    );
-  }
-
-  function addRow() {
-    const first = activeProducts[0] ?? mergedProducts[0];
-    setRowsEdited(true);
-    setRows((prev) => [
-      ...prev,
-      {
-        key: `row-${Date.now()}-${prev.length}`,
-        productId: first?.id ?? '',
-        fallbackName: first?.name,
-        fallbackUnit: first?.unit,
-        quantityText: '1',
-        unitPriceText: first ? centsToInputString(first.unitPriceCents) : '',
-      },
-    ]);
-  }
-
-  function removeRow(rowKey: string) {
-    setRowsEdited(true);
-    setRows((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.key !== rowKey)));
-  }
-
-  const hasInvalidUnitPrice = rows.some((row) => row.productId && parseBRLToCents(row.unitPriceText) === null);
-
-  const computedItems: SaleLineDraft[] = rows
-    .map((row) => {
-      const product = mergedProducts.find((p) => p.id === row.productId);
-      const qty = Number(row.quantityText.replace(',', '.'));
-      const priceCents = parseBRLToCents(row.unitPriceText) ?? 0;
-      return {
-        productId: row.productId,
-        productNameSnapshot: product?.name ?? row.fallbackName ?? '',
-        unitSnapshot: product?.unit ?? row.fallbackUnit ?? 'un',
-        quantity: Number.isFinite(qty) && qty > 0 ? qty : 0,
-        unitPriceCents: priceCents,
-      };
-    })
-    .filter((i) => i.productId && i.productNameSnapshot);
-
-  const grossTotalCents = computedItems.reduce(
-    (acc, item) => acc + calculateLineSubtotalCents(item.quantity, item.unitPriceCents),
-    0
-  );
-
-  let parsedDiscountCents = 0;
-  let discountInvalid = false;
-  if (discountText.trim()) {
-    if (discountMode === 'brl') {
-      const parsed = parseBRLToCents(discountText);
-      if (parsed === null) {
-        discountInvalid = true;
-      } else {
-        parsedDiscountCents = parsed;
-      }
-    } else {
-      const pct = Number(discountText.replace('%', '').replace(',', '.').trim());
-      if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
-        discountInvalid = true;
-      } else {
-        parsedDiscountCents = Math.round(grossTotalCents * (pct / 100));
-      }
-    }
-  }
-
-  const totalCents = Math.max(0, grossTotalCents - parsedDiscountCents);
-  const isCashSale = !isEditing && saleType === 'cash';
-
-  let estimatedCostCents = 0;
-  let hasAnyCostPreview = false;
-  for (const item of computedItems) {
-    const prod = mergedProducts.find((p) => p.id === item.productId);
-    const existingItemMatch = editingSaleItems?.find((ei) => ei.productId === item.productId);
-    const unitCost = existingItemMatch?.unitCostCents ?? prod?.costPriceCents;
-    if (typeof unitCost === 'number' && Number.isFinite(unitCost)) {
-      hasAnyCostPreview = true;
-      estimatedCostCents += calculateLineSubtotalCents(item.quantity, unitCost);
-    }
-  }
-  const estimatedProfitCents = totalCents - estimatedCostCents;
-
-  const previousSaleContribution =
-    editingSale && editingSale.status !== 'cancelled' && editingSale.customerId === customerId
-      ? editingSale.totalCents
-      : 0;
-  const projectedBalanceCents =
-    (selectedSummary?.balanceDueCents ?? 0) - previousSaleContribution + (isCashSale ? 0 : totalCents);
-  const exceedsCreditLimit =
-    !isCashSale &&
-    Boolean(selectedSummary) &&
-    selectedSummary!.customer.creditLimitCents > 0 &&
-    projectedBalanceCents > selectedSummary!.customer.creditLimitCents;
-
-  async function submitSale(keepOpenForSameCustomer: boolean) {
-    setError(null);
-    setConsecutiveSuccess(null);
-
-    if (!customerId || !selectedSummary) {
-      setError('Busque e selecione um cliente da lista (ou cadastre um novo) antes de salvar a venda.');
-      setCustomerDropdownOpen(true);
-      customerInputRef.current?.focus();
-      return;
-    }
-
-    if (hasInvalidUnitPrice) {
-      setError('Informe um preço unitário válido para todos os itens selecionados.');
-      return;
-    }
-
-    if (discountInvalid) {
-      setError(
-        discountMode === 'percent'
-          ? 'Informe um percentual de desconto válido entre 0% e 100%.'
-          : 'Informe um valor de desconto válido (ex.: 10,00).'
-      );
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const payload: SaleInput = {
-        customerId: selectedSummary.customer.id,
-        saleDate,
-        dueDate: isCashSale ? saleDate : dueDate,
-        discountCents: parsedDiscountCents,
-        notes,
-        items: computedItems,
-        cashPayment: isCashSale ? { method: cashMethod } : undefined,
-      };
-      if (editingSale && onUpdateSale) {
-        await onUpdateSale(editingSale.id, payload);
-        onSaleCustomerUsed?.(selectedSummary.customer.id);
-        onClose();
-      } else {
-        await onCreateSale(payload);
-        onSaleCustomerUsed?.(selectedSummary.customer.id);
-        if (keepOpenForSameCustomer) {
-          setRows(createInitialRows(activeProducts));
-          setRowsEdited(false);
-          setDiscountText('');
-          setDiscountMode('brl');
-          setNotes('');
-          setConsecutiveSuccess(
-            isCashSale
-              ? `Venda à vista de ${formatBRL(totalCents)} (${getPaymentMethodLabel(cashMethod, paymentMethods)}) registrada e baixada para ${selectedSummary.customer.name}. Lance a próxima abaixo.`
-              : `Venda de ${formatBRL(totalCents)} registrada para ${selectedSummary.customer.name}. Lance a próxima abaixo.`
-          );
-        } else {
-          onClose();
-        }
-      }
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : isEditing
-            ? 'Erro ao atualizar venda.'
-            : isCashSale
-              ? 'Erro ao registrar venda à vista.'
-              : 'Erro ao registrar venda a prazo.'
-      );
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    await submitSale(false);
-  }
-
-  async function handleDelete() {
-    if (!editingSale || !onDeleteSale) return;
-    setError(null);
-    setSubmitting(true);
-    try {
-      await onDeleteSale(editingSale.id);
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao excluir venda.');
-      setSubmitting(false);
-    }
-  }
-
-  const selectableProducts = activeProducts;
+  const {
+    isEditing,
+    productUnitOptions,
+    paymentMethodOptions,
+    categoryOptions,
+    mergedBalances,
+    mergedProducts,
+    selectableProducts,
+    customerId,
+    customerQuery,
+    customerDropdownOpen,
+    setCustomerDropdownOpen,
+    highlightedIndex,
+    selectedSummary,
+    lastCustomerSummary,
+    filteredCustomers,
+    selectCustomer,
+    clearSelectedCustomer,
+    handleCustomerInputChange,
+    handleCustomerKeyDown,
+    showNewCustomerForm,
+    openNewCustomerForm,
+    cancelNewCustomerForm,
+    newCustomerName,
+    setNewCustomerName,
+    newCustomerPhone,
+    setNewCustomerPhone,
+    newCustomerDocument,
+    setNewCustomerDocument,
+    newCustomerCreditLimitText,
+    setNewCustomerCreditLimitText,
+    newCustomerError,
+    savingNewCustomer,
+    handleSaveNewCustomer,
+    showNewProductForm,
+    setShowNewProductForm,
+    openNewProductForm,
+    newProductName,
+    setNewProductName,
+    newProductUnit,
+    setNewProductUnit,
+    newProductPriceText,
+    setNewProductPriceText,
+    newProductCategory,
+    setNewProductCategory,
+    newProductSku,
+    setNewProductSku,
+    newProductError,
+    savingNewProduct,
+    handleSaveNewProduct,
+    saleType,
+    setSaleType,
+    cashMethod,
+    setCashMethod,
+    saleDate,
+    handleSaleDateChange,
+    dueDate,
+    handleDueDateChange,
+    discountMode,
+    setDiscountMode,
+    discountText,
+    setDiscountText,
+    notes,
+    setNotes,
+    rows,
+    handleSelectProduct,
+    updateRowField,
+    addRow,
+    removeRow,
+    grossTotalCents,
+    parsedDiscountCents,
+    totalCents,
+    isCashSale,
+    hasAnyCostPreview,
+    estimatedCostCents,
+    estimatedProfitCents,
+    projectedBalanceCents,
+    exceedsCreditLimit,
+    submitting,
+    confirmDelete,
+    setConfirmDelete,
+    error,
+    setError,
+    consecutiveSuccess,
+    customerInputRef,
+    newCustomerNameRef,
+    newProductNameRef,
+    submitSale,
+    handleSubmit,
+    handleDelete,
+  } = useSaleModalForm(props);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
@@ -720,7 +239,6 @@ export function SaleModal({
             </div>
           )}
 
-          {/* Customer Search + Inline New Customer */}
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
               <label className="block text-sm font-medium text-slate-700">Cliente *</label>
@@ -737,91 +255,21 @@ export function SaleModal({
             </div>
 
             {showNewCustomerForm ? (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-900">Cadastrar novo cliente</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowNewCustomerForm(false);
-                      customerInputRef.current?.focus();
-                    }}
-                    className="min-h-[36px] px-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-
-                {newCustomerError && (
-                  <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-                    {newCustomerError}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Nome completo *</label>
-                    <input
-                      ref={newCustomerNameRef}
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.CUSTOMER_NAME_MAX}
-                      value={newCustomerName}
-                      onChange={(e) => setNewCustomerName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSaveNewCustomer();
-                        }
-                      }}
-                      placeholder="Ex.: Maria Oliveira"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Telefone / WhatsApp</label>
-                    <input
-                      type="tel"
-                      maxLength={BLUEPRINT_LIMITS.CUSTOMER_PHONE_MAX}
-                      value={newCustomerPhone}
-                      onChange={(e) => setNewCustomerPhone(e.target.value)}
-                      placeholder="Ex.: (11) 99999-0000"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">CPF / CNPJ</label>
-                    <input
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.CUSTOMER_DOCUMENT_MAX}
-                      value={newCustomerDocument}
-                      onChange={(e) => setNewCustomerDocument(e.target.value)}
-                      placeholder="Opcional"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Limite de crédito (R$)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={newCustomerCreditLimitText}
-                      onChange={(e) => setNewCustomerCreditLimitText(e.target.value)}
-                      placeholder="Ex.: 500,00 (opcional)"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="flex items-end justify-end">
-                    <button
-                      type="button"
-                      disabled={savingNewCustomer}
-                      onClick={() => void handleSaveNewCustomer()}
-                      className="w-full sm:w-auto min-h-[44px] px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap"
-                    >
-                      {savingNewCustomer ? 'Salvando...' : 'Salvar e Selecionar'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <SaleInlineCustomerForm
+                nameInputRef={newCustomerNameRef}
+                name={newCustomerName}
+                onNameChange={setNewCustomerName}
+                phone={newCustomerPhone}
+                onPhoneChange={setNewCustomerPhone}
+                document={newCustomerDocument}
+                onDocumentChange={setNewCustomerDocument}
+                creditLimitText={newCustomerCreditLimitText}
+                onCreditLimitTextChange={setNewCustomerCreditLimitText}
+                error={newCustomerError}
+                saving={savingNewCustomer}
+                onCancel={cancelNewCustomerForm}
+                onSave={handleSaveNewCustomer}
+              />
             ) : (
               <>
                 <div className="relative">
@@ -920,7 +368,7 @@ export function SaleModal({
                       </span>
                     ) : mergedBalances.length === 0 ? (
                       <span className="text-slate-500">
-                        Nenhum cliente cadastrado ainda. Toque em "Novo cliente" para cadastrar.
+                        Nenhum cliente cadastrado ainda. Toque em &quot;Novo cliente&quot; para cadastrar.
                       </span>
                     ) : (
                       <span />
@@ -941,7 +389,6 @@ export function SaleModal({
             )}
           </div>
 
-          {/* Dates (2 columns, no quick-term buttons) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-1">Data da venda *</label>
@@ -949,13 +396,7 @@ export function SaleModal({
                 type="date"
                 required
                 value={saleDate}
-                onChange={(e) => {
-                  const nextSaleDate = e.target.value;
-                  setSaleDate(nextSaleDate);
-                  if (!dueDateEdited && BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(nextSaleDate)) {
-                    setDueDate(getFirstDayOfNextMonthISO(nextSaleDate));
-                  }
-                }}
+                onChange={(e) => handleSaleDateChange(e.target.value)}
                 className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
               />
             </div>
@@ -985,17 +426,13 @@ export function SaleModal({
                   type="date"
                   required
                   value={dueDate}
-                  onChange={(e) => {
-                    setDueDate(e.target.value);
-                    setDueDateEdited(true);
-                  }}
+                  onChange={(e) => handleDueDateChange(e.target.value)}
                   className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
               </div>
             )}
           </div>
 
-          {/* Line Items + Inline New Product */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="text-sm font-medium text-slate-700">Itens vendidos *</label>
@@ -1023,105 +460,27 @@ export function SaleModal({
             </div>
 
             {showNewProductForm && (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-slate-900">Cadastrar novo produto</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewProductForm(false)}
-                    className="min-h-[36px] px-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-
-                {newProductError && (
-                  <div className="p-2.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-                    {newProductError}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <div className="sm:col-span-5">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Nome do produto *</label>
-                    <input
-                      ref={newProductNameRef}
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.PRODUCT_NAME_MAX}
-                      value={newProductName}
-                      onChange={(e) => setNewProductName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSaveNewProduct();
-                        }
-                      }}
-                      placeholder="Ex.: Café Torrado 500g"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Unidade *</label>
-                    <UnitSelectWithCreate
-                      value={newProductUnit}
-                      onChange={setNewProductUnit}
-                      options={productUnitOptions}
-                      onCreateUnit={onCreateCustomUnit}
-                      ariaLabel="Unidade do novo produto"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Preço padrão (R$) *</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={newProductPriceText}
-                      onChange={(e) => setNewProductPriceText(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          void handleSaveNewProduct();
-                        }
-                      }}
-                      placeholder="Ex.: 19,90 ou 0,00"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Categoria</label>
-                    <CategorySelectWithCreate
-                      value={newProductCategory}
-                      onChange={setNewProductCategory}
-                      categories={categoryOptions}
-                      onCreateCategory={onCreateCategory}
-                      placeholder="Geral"
-                      required={false}
-                      ariaLabel="Categoria do novo produto"
-                    />
-                  </div>
-                  <div className="sm:col-span-4">
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Código / SKU</label>
-                    <input
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.PRODUCT_SKU_MAX}
-                      value={newProductSku}
-                      onChange={(e) => setNewProductSku(e.target.value)}
-                      placeholder="Opcional"
-                      className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-4 flex items-end justify-end">
-                    <button
-                      type="button"
-                      disabled={savingNewProduct}
-                      onClick={() => void handleSaveNewProduct()}
-                      className="w-full min-h-[44px] px-3.5 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors disabled:opacity-60 whitespace-nowrap"
-                    >
-                      {savingNewProduct ? 'Salvando...' : 'Salvar Produto'}
-                    </button>
-                  </div>
-                </div>
-              </div>
+              <SaleInlineProductForm
+                nameInputRef={newProductNameRef}
+                name={newProductName}
+                onNameChange={setNewProductName}
+                unit={newProductUnit}
+                onUnitChange={setNewProductUnit}
+                priceText={newProductPriceText}
+                onPriceTextChange={setNewProductPriceText}
+                category={newProductCategory}
+                onCategoryChange={setNewProductCategory}
+                sku={newProductSku}
+                onSkuChange={setNewProductSku}
+                productUnitOptions={productUnitOptions}
+                categoryOptions={categoryOptions}
+                onCreateCategory={onCreateCategory}
+                onCreateCustomUnit={onCreateCustomUnit}
+                error={newProductError}
+                saving={savingNewProduct}
+                onCancel={() => setShowNewProductForm(false)}
+                onSave={handleSaveNewProduct}
+              />
             )}
 
             {selectableProducts.length === 0 ? (
@@ -1147,8 +506,8 @@ export function SaleModal({
                   const qty = Number(row.quantityText.replace(',', '.')) || 0;
                   const unitPriceCents = parseBRLToCents(row.unitPriceText) ?? 0;
                   const subtotal = calculateLineSubtotalCents(qty, unitPriceCents);
-
                   const rowHasInSelectable = selectableProducts.some((p) => p.id === row.productId);
+
                   return (
                     <div key={row.key} className="p-3 grid grid-cols-12 gap-2.5 sm:gap-3 items-end">
                       <div className="col-span-12 sm:col-span-5">
@@ -1181,12 +540,7 @@ export function SaleModal({
                           type="text"
                           inputMode="decimal"
                           value={row.quantityText}
-                          onChange={(e) => {
-                            setRowsEdited(true);
-                            setRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, quantityText: e.target.value } : r))
-                            );
-                          }}
+                          onChange={(e) => updateRowField(row.key, 'quantityText', e.target.value)}
                           className="w-full px-2.5 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                       </div>
@@ -1197,12 +551,7 @@ export function SaleModal({
                           type="text"
                           inputMode="decimal"
                           value={row.unitPriceText}
-                          onChange={(e) => {
-                            setRowsEdited(true);
-                            setRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, unitPriceText: e.target.value } : r))
-                            );
-                          }}
+                          onChange={(e) => updateRowField(row.key, 'unitPriceText', e.target.value)}
                           className="w-full px-2.5 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
                         />
                       </div>

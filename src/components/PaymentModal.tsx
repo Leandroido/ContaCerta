@@ -7,7 +7,7 @@ import {
   getTodayISODate,
   mergePaymentMethodOptions,
   parseBRLToCents,
-} from '@/src/lib/ledger';
+} from '@/src/utils/ledger';
 import type {
   CustomerBalanceSummary,
   PaymentInput,

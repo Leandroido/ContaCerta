@@ -217,7 +217,7 @@ service cloud.firestore {
 
     function isValidCustomer(data) {
       return data.keys().hasAll(['ownerId', 'name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'lastContactDate', 'lastContactNote', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerId) &&
         data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
         data.phone is string && data.phone.size() <= 30 &&
@@ -225,6 +225,8 @@ service cloud.firestore {
         data.address is string && data.address.size() <= 200 &&
         data.notes is string && data.notes.size() <= 400 &&
         data.creditLimitCents is int && data.creditLimitCents >= 0 && data.creditLimitCents <= 1000000000 &&
+        (!('lastContactDate' in data) || isIsoDate(data.lastContactDate)) &&
+        (!('lastContactNote' in data) || (data.lastContactNote is string && data.lastContactNote.size() <= 200)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -294,10 +296,14 @@ service cloud.firestore {
 
     function isValidCustomUnit(data) {
       return data.keys().hasAll(['ownerId', 'code', 'label', 'createdAt', 'updatedAt']) &&
-        data.keys().hasOnly(['ownerId', 'code', 'label', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'code', 'label', 'conversionQuantity', 'conversionBaseUnit', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerId) &&
         isValidMeasureUnit(data.code) &&
         data.label is string && data.label.size() >= 1 && data.label.size() <= 40 &&
+        (!('conversionQuantity' in data) || ((data.conversionQuantity is int || data.conversionQuantity is float) && data.conversionQuantity > 0 && data.conversionQuantity <= 100000)) &&
+        (!('conversionBaseUnit' in data) || (isValidMeasureUnit(data.conversionBaseUnit) && data.conversionBaseUnit != data.code)) &&
+        (!('conversionQuantity' in data) || ('conversionBaseUnit' in data)) &&
+        (!('conversionBaseUnit' in data) || ('conversionQuantity' in data)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -501,7 +507,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'label', 'conversionQuantity', 'conversionBaseUnit', 'updatedAt']) &&
           canWriteWorkspace(workspaceId);
         allow delete: if isValidId(workspaceId) && isValidId(unitId) && canWriteWorkspace(workspaceId);
       }
@@ -661,7 +667,10 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'updatedAt']);
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'lastContactDate', 'lastContactNote', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastContactDate', 'lastContactNote', 'updatedAt'])
+          );
         allow delete: if isValidId(workspaceId) && isValidId(customerId) && canWriteWorkspace(workspaceId);
       }
 

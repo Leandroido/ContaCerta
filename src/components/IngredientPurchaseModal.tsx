@@ -1,25 +1,21 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import { Plus, ShoppingBag, Trash2, X } from 'lucide-react';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
+import { useIngredientPurchaseForm } from '@/src/hooks/useIngredientPurchaseForm';
 import {
   computeNormalizedUnitCostCents,
   formatSignedPercentBR,
   formatUnitCostCentsBRL,
   getAllowedUnitsForIngredientPurchase,
-  validateBulkIngredientPurchase,
   type IngredientPurchaseInput,
-} from '@/src/lib/ingredientAnalytics';
+} from '@/src/utils/ingredientAnalytics';
 import {
   BLUEPRINT_LIMITS,
-  centsToInputString,
   formatBRL,
   formatIngredientNormalizedCost,
-  getTodayISODate,
-  MEASURE_UNITS,
-  mergeUnitOptions,
   parseBRLToCents,
   parsePositiveQuantity,
-} from '@/src/lib/ledger';
+} from '@/src/utils/ledger';
 import type {
   CustomUnit,
   CustomUnitInput,
@@ -45,32 +41,19 @@ interface IngredientPurchaseModalProps {
   onPurchaseCompleted: (summaryMessage: string) => void;
 }
 
-interface PurchaseDraftRow {
-  key: string;
-  ingredientId: string;
-  quantityText: string;
-  unit: MeasureUnit;
-  priceText: string;
-  notes: string;
-}
-
 function formatQtyText(qty: number): string {
   return String(qty).replace('.', ',');
 }
 
-function buildInitialRow(ingredient: Ingredient | undefined, index: number): PurchaseDraftRow {
-  return {
-    key: `buy-${Date.now()}-${index}`,
-    ingredientId: ingredient?.id ?? '',
-    quantityText: ingredient ? formatQtyText(ingredient.packageQuantity) : '1',
-    unit: ingredient?.unit ?? 'kg',
-    priceText: ingredient ? centsToInputString(ingredient.packagePriceCents) : '',
-    notes: '',
-  };
+/**
+ * Modal para registrar compra múltipla de ingredientes, atualizar custos e gravar histórico.
+ */
+export function IngredientPurchaseModal(props: IngredientPurchaseModalProps) {
+  if (!props.open) return null;
+  return <IngredientPurchaseModalContent {...props} />;
 }
 
-export function IngredientPurchaseModal({
-  open,
+function IngredientPurchaseModalContent({
   onClose,
   ingredients,
   customUnits,
@@ -80,209 +63,46 @@ export function IngredientPurchaseModal({
   onRegisterPurchase,
   onPurchaseCompleted,
 }: IngredientPurchaseModalProps) {
-  const todayIso = getTodayISODate();
-  const [purchaseDate, setPurchaseDate] = useState<string>(todayIso);
-  const [supplierOrNotes, setSupplierOrNotes] = useState<string>('');
-  const [rows, setRows] = useState<PurchaseDraftRow[]>(() =>
-    ingredients.length > 0 ? [buildInitialRow(ingredients[0], 0)] : []
-  );
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  // Inline quick new ingredient creator inside purchase entry
-  const [showNewIng, setShowNewIng] = useState<boolean>(ingredients.length === 0);
-  const [newIngName, setNewIngName] = useState('');
-  const [newIngQtyText, setNewIngQtyText] = useState('1');
-  const [newIngUnit, setNewIngUnit] = useState<MeasureUnit>('kg');
-  const [newIngPriceText, setNewIngPriceText] = useState('');
-  const [newIngError, setNewIngError] = useState<string | null>(null);
-  const [savingNewIng, setSavingNewIng] = useState(false);
-
-  const measureUnitOptions = useMemo(
-    () => mergeUnitOptions(MEASURE_UNITS, customUnits),
-    [customUnits]
-  );
-
-  const ingredientsById = useMemo(() => {
-    const map = new Map<string, Ingredient>();
-    for (const ing of ingredients) {
-      map.set(ing.id, ing);
-    }
-    return map;
-  }, [ingredients]);
-
-  const selectedIds = useMemo(() => new Set(rows.map((r) => r.ingredientId).filter(Boolean)), [rows]);
-
-  const liveTotals = useMemo(() => {
-    let totalCents = 0;
-    const touchedIds = new Set<string>();
-    for (const row of rows) {
-      if (row.ingredientId) touchedIds.add(row.ingredientId);
-      const parsed = parseBRLToCents(row.priceText);
-      if (parsed !== null) totalCents += parsed;
-    }
-    const affectedProducts = new Set<string>();
-    for (const r of recipeItems) {
-      if (touchedIds.has(r.ingredientId)) affectedProducts.add(r.productId);
-    }
-    return {
-      totalCents,
-      itemsCount: rows.length,
-      affectedProductsCount: affectedProducts.size,
-    };
-  }, [rows, recipeItems]);
-
-  if (!open) return null;
-
-  function findNextUnselectedIngredient(): Ingredient | undefined {
-    return ingredients.find((ing) => !selectedIds.has(ing.id)) ?? ingredients[0];
-  }
-
-  function handleAddRow() {
-    const nextIng = findNextUnselectedIngredient();
-    setRows((prev) => [...prev, buildInitialRow(nextIng, prev.length)]);
-    setError(null);
-  }
-
-  function handleRemoveRow(key: string) {
-    setRows((prev) => prev.filter((r) => r.key !== key));
-  }
-
-  function handleChangeIngredient(key: string, nextIngredientId: string) {
-    const ing = ingredientsById.get(nextIngredientId);
-    setRows((prev) =>
-      prev.map((row) => {
-        if (row.key !== key) return row;
-        if (!ing) return { ...row, ingredientId: nextIngredientId };
-        return {
-          ...row,
-          ingredientId: ing.id,
-          unit: ing.unit,
-          quantityText: formatQtyText(ing.packageQuantity),
-          priceText: centsToInputString(ing.packagePriceCents),
-        };
-      })
-    );
-  }
-
-  async function handleSaveInlineIngredient() {
-    setNewIngError(null);
-    const qty = parsePositiveQuantity(newIngQtyText);
-    if (qty === null) {
-      setNewIngError('Informe uma quantidade válida (maior que zero).');
-      return;
-    }
-    const priceCents = parseBRLToCents(newIngPriceText);
-    if (priceCents === null) {
-      setNewIngError('Informe o valor pago válido (ex.: 18,90).');
-      return;
-    }
-
-    setSavingNewIng(true);
-    try {
-      const createdId = await onCreateIngredient({
-        name: newIngName,
-        unit: newIngUnit,
-        packageQuantity: qty,
-        packagePriceCents: priceCents,
-        notes: supplierOrNotes.trim() ? `Compra — ${supplierOrNotes.trim()}` : '',
-        recordedDate: purchaseDate || todayIso,
-      });
-
-      setRows((prev) => [
-        ...prev,
-        {
-          key: `buy-${Date.now()}-${prev.length}`,
-          ingredientId: createdId,
-          quantityText: formatQtyText(qty),
-          unit: newIngUnit,
-          priceText: centsToInputString(priceCents),
-          notes: '',
-        },
-      ]);
-
-      setNewIngName('');
-      setNewIngQtyText('1');
-      setNewIngPriceText('');
-      setShowNewIng(false);
-    } catch (err) {
-      setNewIngError(err instanceof Error ? err.message : 'Erro ao cadastrar ingrediente.');
-    } finally {
-      setSavingNewIng(false);
-    }
-  }
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-
-    if (rows.length === 0) {
-      setError('Adicione pelo menos um ingrediente na lista da compra.');
-      return;
-    }
-
-    const parsedItems: IngredientPurchaseInput['items'] = [];
-    for (let i = 0; i < rows.length; i += 1) {
-      const row = rows[i];
-      const ing = ingredientsById.get(row.ingredientId);
-      if (!ing) {
-        setError(`Item ${i + 1}: selecione um ingrediente.`);
-        return;
-      }
-      const qty = parsePositiveQuantity(row.quantityText);
-      if (qty === null) {
-        setError(`Informe uma quantidade válida para "${ing.name}".`);
-        return;
-      }
-      const priceCents = parseBRLToCents(row.priceText);
-      if (priceCents === null) {
-        setError(`Informe o valor pago para "${ing.name}".`);
-        return;
-      }
-      parsedItems.push({
-        ingredientId: ing.id,
-        packageQuantity: qty,
-        unit: row.unit,
-        packagePriceCents: priceCents,
-        notes: row.notes,
-      });
-    }
-
-    const payload: IngredientPurchaseInput = {
-      purchaseDate: purchaseDate || todayIso,
-      supplierOrNotes,
-      items: parsedItems,
-    };
-
-    const check = validateBulkIngredientPurchase(payload, ingredientsById, recipeItems);
-    if (!check.valid) {
-      setError(check.errors[0]);
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const result = await onRegisterPurchase(payload);
-      const ingLabel =
-        result.updatedIngredientsCount === 1
-          ? '1 ingrediente atualizado'
-          : `${result.updatedIngredientsCount} ingredientes atualizados`;
-      const prodLabel =
-        result.affectedProductsCount === 0
-          ? ''
-          : result.affectedProductsCount === 1
-            ? ' e 1 receita recalculada'
-            : ` e ${result.affectedProductsCount} receitas recalculadas`;
-      onPurchaseCompleted(
-        `Compra registrada (${formatBRL(result.totalSpentCents)}): ${ingLabel}${prodLabel}.`
-      );
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro ao registrar entrada de compra.');
-    } finally {
-      setSubmitting(false);
-    }
-  }
+  const {
+    purchaseDate,
+    setPurchaseDate,
+    supplierOrNotes,
+    setSupplierOrNotes,
+    rows,
+    setRows,
+    error,
+    submitting,
+    showNewIng,
+    setShowNewIng,
+    newIngName,
+    setNewIngName,
+    newIngQtyText,
+    setNewIngQtyText,
+    newIngUnit,
+    setNewIngUnit,
+    newIngPriceText,
+    setNewIngPriceText,
+    newIngError,
+    setNewIngError,
+    savingNewIng,
+    measureUnitOptions,
+    ingredientsById,
+    selectedIds,
+    liveTotals,
+    handleAddRow,
+    handleRemoveRow,
+    handleChangeIngredient,
+    handleSaveInlineIngredient,
+    handleSubmit,
+  } = useIngredientPurchaseForm({
+    ingredients,
+    customUnits,
+    recipeItems,
+    onClose,
+    onCreateIngredient,
+    onRegisterPurchase,
+    onPurchaseCompleted,
+  });
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
@@ -338,7 +158,6 @@ export function IngredientPurchaseModal({
             </div>
           </div>
 
-          {/* Items Header + Inline Ingredient Creator Toggle */}
           <div className="border-t border-slate-200 pt-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-sm font-semibold text-slate-900">
@@ -468,13 +287,15 @@ export function IngredientPurchaseModal({
                       draftPrice,
                       draftQty,
                       row.unit,
-                      ing.unit
+                      ing.unit,
+                      customUnits
                     );
                     oldNormalizedCostCents = computeNormalizedUnitCostCents(
                       ing.packagePriceCents,
                       ing.packageQuantity,
                       ing.unit,
-                      ing.unit
+                      ing.unit,
+                      customUnits
                     );
                     if (
                       newNormalizedCostCents !== null &&
@@ -622,7 +443,6 @@ export function IngredientPurchaseModal({
             )}
           </div>
 
-          {/* Summary Bar */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div className="text-slate-600">
               <span className="font-semibold text-slate-900">{liveTotals.itemsCount}</span>{' '}

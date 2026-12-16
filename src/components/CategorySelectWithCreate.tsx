@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Check, List, Plus } from 'lucide-react';
-import { BLUEPRINT_LIMITS } from '@/src/lib/ledger';
+import { BLUEPRINT_LIMITS } from '@/src/utils/ledger';
 import type { ProductCategory, ProductCategoryInput } from '@/src/types/ledger';
 
 interface CategorySelectWithCreateProps {

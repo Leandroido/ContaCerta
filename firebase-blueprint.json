@@ -515,6 +515,19 @@
         "creditLimitCents": {
           "type": "integer"
         },
+        "lastContactDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Data ISO do último contato de cobrança realizado com o cliente"
+        },
+        "lastContactNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Observação resumida do último contato de cobrança"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -797,6 +810,16 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 40
+        },
+        "conversionQuantity": {
+          "type": "number",
+          "description": "Fator numérico equivalente na unidade de destino (ex.: 12 em 1 cx = 12 un)"
+        },
+        "conversionBaseUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Sigla da unidade base para conversão direta entre unidades"
         },
         "createdAt": {
           "type": "string",
