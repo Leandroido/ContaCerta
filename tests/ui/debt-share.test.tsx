@@ -162,6 +162,30 @@ describe('Compartilhamento de extrato de dívida em imagem via WhatsApp', () => 
     expect(revokeObjectUrlSpy).toHaveBeenCalledWith(mockObjectUrl);
   });
 
+  it('fecha o DebtShareModal ao pressionar a tecla Escape', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+
+    render(
+      <DebtShareModal
+        shareModal={{
+          customerName: 'Mariana Souza',
+          previewUrl: 'blob:http://localhost/test',
+          waUrl: 'https://wa.me/5511988887777',
+          pngBlob: new Blob(['fake'], { type: 'image/png' }),
+          summaryText: 'Resumo de teste',
+        }}
+        copiedImage={false}
+        onClose={onClose}
+        onCopyImage={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Compartilhar Relatório no WhatsApp')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('aciona navigator.share diretamente quando suportado pelo dispositivo móvel', async () => {
     const user = userEvent.setup();
     const mockShare = vi.fn().mockResolvedValue(undefined);

@@ -48,6 +48,7 @@ export function IngredientFormModal({
       title={editingIngredient ? 'Editar Ingrediente / Atualizar Preço' : 'Novo Ingrediente'}
       maxWidthClassName="max-w-lg"
       onCancel={onClose}
+      cancelDisabled={ingSubmitting}
     >
 
         {ingFormError && (

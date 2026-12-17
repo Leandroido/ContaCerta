@@ -243,6 +243,21 @@ export async function createCreditSaleRecord(
       notes: buildCashSalePaymentNotes(sanitizedNotes),
       createdAt: serverTimestamp(),
     });
+
+    if (customer.lastContactDate || customer.lastContactNote) {
+      batch.update(doc(db, 'workspaces', ctx.workspaceId, 'customers', customer.id), {
+        lastContactDate: deleteField(),
+        lastContactNote: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+      ctx.maps.customers.set(customer.id, {
+        ...customer,
+        lastContactDate: undefined,
+        lastContactNote: undefined,
+        updatedAtMs: Date.now(),
+      });
+      ctx.emitters.customers();
+    }
   }
 
   try {
@@ -365,7 +380,7 @@ export async function deleteSaleWithItemsRecord(
   }
 }
 
-/** Registra um pagamento/abatimento de cliente. */
+/** Registra um pagamento/abatimento de cliente e limpa o registro de cobrança do cliente. */
 export async function createPaymentRecord(
   ctx: LedgerSessionCtx,
   input: PaymentInput
@@ -381,8 +396,91 @@ export async function createPaymentRecord(
       ...check.sanitized,
       createdAt: serverTimestamp(),
     });
+
+    // Ao registrar o pagamento, limpa o registro de data de cobrança do cliente se existente
+    const customer = ctx.maps.customers.get(check.sanitized.customerId);
+    if (customer && (customer.lastContactDate || customer.lastContactNote)) {
+      await updateDoc(doc(db, 'workspaces', ctx.workspaceId, 'customers', customer.id), {
+        lastContactDate: deleteField(),
+        lastContactNote: deleteField(),
+        updatedAt: serverTimestamp(),
+      });
+      ctx.maps.customers.set(customer.id, {
+        ...customer,
+        lastContactDate: undefined,
+        lastContactNote: undefined,
+        updatedAtMs: Date.now(),
+      });
+      ctx.emitters.customers();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `workspaces/${ctx.workspaceId}/payments/${ref.id}`);
+  }
+}
+
+/**
+ * Registra a data do envio de cobrança no cadastro do cliente.
+ */
+export async function recordCustomerContactRecord(
+  ctx: LedgerSessionCtx,
+  customerId: string,
+  contactDate: string = getTodayISODate(),
+  note: string = 'Cobrança WhatsApp'
+): Promise<void> {
+  const customer = ctx.maps.customers.get(customerId);
+  if (!customer) return;
+
+  try {
+    await updateDoc(doc(db, 'workspaces', ctx.workspaceId, 'customers', customerId), {
+      lastContactDate: contactDate,
+      lastContactNote: note.slice(0, BLUEPRINT_LIMITS.CUSTOMER_CONTACT_NOTE_MAX),
+      updatedAt: serverTimestamp(),
+    });
+    ctx.maps.customers.set(customerId, {
+      ...customer,
+      lastContactDate: contactDate,
+      lastContactNote: note.slice(0, BLUEPRINT_LIMITS.CUSTOMER_CONTACT_NOTE_MAX),
+      updatedAtMs: Date.now(),
+    });
+    ctx.emitters.customers();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${ctx.workspaceId}/customers/${customerId}`
+    );
+  }
+}
+
+/**
+ * Limpa o registro de cobrança do cadastro do cliente.
+ */
+export async function clearCustomerContactRecord(
+  ctx: LedgerSessionCtx,
+  customerId: string
+): Promise<void> {
+  const customer = ctx.maps.customers.get(customerId);
+  if (!customer || (!customer.lastContactDate && !customer.lastContactNote)) return;
+
+  try {
+    await updateDoc(doc(db, 'workspaces', ctx.workspaceId, 'customers', customerId), {
+      lastContactDate: deleteField(),
+      lastContactNote: deleteField(),
+      updatedAt: serverTimestamp(),
+    });
+    ctx.maps.customers.set(customerId, {
+      ...customer,
+      lastContactDate: undefined,
+      lastContactNote: undefined,
+      updatedAtMs: Date.now(),
+    });
+    ctx.emitters.customers();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `workspaces/${ctx.workspaceId}/customers/${customerId}`
+    );
   }
 }
 

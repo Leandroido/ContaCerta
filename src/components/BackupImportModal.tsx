@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, ChevronDown, FileUp, Upload, X } from 'lucide-react';
 import type { ParsedWorkspaceBackup } from '@/src/utils/databaseRestore';
 
@@ -25,6 +25,7 @@ interface BackupImportModalProps {
 
 /**
  * Modal de pré-visualização e restauração de backup CSV da empresa.
+ * Suporta fechamento via teclado (tecla Escape).
  */
 export function BackupImportModal({
   open,
@@ -42,6 +43,17 @@ export function BackupImportModal({
   onResetFile,
   onConfirmImport,
 }: BackupImportModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !importingBackup) {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, importingBackup, onClose]);
+
   if (!open) return null;
 
   return (

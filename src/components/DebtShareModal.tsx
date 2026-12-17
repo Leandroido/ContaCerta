@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, Copy, ExternalLink, MessageCircle, X } from 'lucide-react';
 import type { SharePreviewState } from '@/src/hooks/useDebtReportShare';
 
@@ -11,6 +11,7 @@ interface DebtShareModalProps {
 
 /**
  * Modal de pré-visualização da imagem do extrato para copiar e enviar via WhatsApp.
+ * Suporta fechamento via teclado (tecla Escape).
  */
 export function DebtShareModal({
   shareModal,
@@ -18,6 +19,17 @@ export function DebtShareModal({
   onClose,
   onCopyImage,
 }: DebtShareModalProps) {
+  useEffect(() => {
+    if (!shareModal) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [shareModal, onClose]);
+
   if (!shareModal) return null;
 
   return (

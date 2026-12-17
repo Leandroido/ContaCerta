@@ -166,6 +166,7 @@ function KitModalContent(props: KitModalProps) {
       }
       maxWidthClassName="max-w-2xl"
       onCancel={handleClose}
+      cancelDisabled={submitting || savingInlineIng}
     >
 
         {formError && (

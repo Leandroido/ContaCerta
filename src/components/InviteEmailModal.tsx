@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Check, Copy, Send, X } from 'lucide-react';
 import type { WorkspaceInvite } from '@/src/types/ledger';
 import type { InviteEmailDraft } from '@/src/utils/inviteEmail';
@@ -17,6 +17,7 @@ interface InviteEmailModalProps {
 
 /**
  * Modal de confirmação e prévia de envio do convite de equipe via Gmail.
+ * Suporta fechamento via teclado (tecla Escape).
  */
 export function InviteEmailModal({
   invite,
@@ -29,6 +30,17 @@ export function InviteEmailModal({
   onCopy,
   onConfirmSendGmail,
 }: InviteEmailModalProps) {
+  useEffect(() => {
+    if (!invite || !draft) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !sendingEmail) {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [invite, draft, sendingEmail, onClose]);
+
   if (!invite || !draft) return null;
 
   return (

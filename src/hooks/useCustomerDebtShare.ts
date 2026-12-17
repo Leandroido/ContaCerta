@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { SharePreviewState } from '@/src/hooks/useDebtReportShare';
 import {
   formatPhoneForWhatsApp,
@@ -70,92 +70,105 @@ export function useCustomerDebtShare({
     };
   }, [shareModal]);
 
-  function closeShareModal() {
+  const closeShareModal = useCallback(() => {
     setShareModal(null);
     setCopiedImage(false);
-  }
+  }, []);
 
   /**
    * Constrói o extrato do cliente, renderiza a imagem em alta resolução e aciona o compartilhamento no WhatsApp.
    */
-  async function shareCustomerDebt(customerId: string) {
-    if (sharingCustomerId) return;
-    const item = balances.find((b) => b.customer.id === customerId);
-    if (!item || item.balanceDueCents <= 0) return;
+  const shareCustomerDebt = useCallback(
+    async (customerId: string) => {
+      if (sharingCustomerId) return;
+      const item = balances.find((b) => b.customer.id === customerId);
+      if (!item || item.balanceDueCents <= 0) return;
 
-    setActionFeedback(null);
-    setSharingCustomerId(customerId);
+      setActionFeedback(null);
+      setSharingCustomerId(customerId);
 
-    const statement = buildCustomerStatement(
-      item.customer,
+      const statement = buildCustomerStatement(
+        item.customer,
+        sales,
+        saleItems,
+        payments,
+        getTodayISODate(),
+        undefined,
+        paymentMethods
+      );
+
+      const summaryText = buildWhatsAppDebtSummary(statement, workspaceName, workspacePixKey);
+      const filename = `relatorio-${getCustomerSlug(item.customer.name)}.jpg`;
+
+      try {
+        const { jpgBlob, pngBlob } = await renderStatementToShareBlobs({
+          statement,
+          workspaceName,
+          workspaceLogo,
+          workspacePixKey,
+        });
+        const jpgFile = new File([jpgBlob], filename, { type: 'image/jpeg' });
+
+        const nav = navigator as Navigator & {
+          canShare?: (data?: ShareData) => boolean;
+        };
+
+        if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [jpgFile] }))) {
+          try {
+            await nav.share({
+              files: [jpgFile],
+              title: `Relatório — ${statement.summary.customer.name}`,
+              text: summaryText,
+            });
+            setActionFeedback({ type: 'success', text: 'Relatório compartilhado com sucesso.' });
+            return;
+          } catch (shareErr) {
+            if (shareErr instanceof Error && shareErr.name === 'AbortError') {
+              return;
+            }
+          }
+        }
+
+        const waPhone = formatPhoneForWhatsApp(statement.summary.customer.phone);
+        const waUrl = waPhone
+          ? `https://wa.me/${waPhone}?text=${encodeURIComponent(summaryText)}`
+          : `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
+
+        const previewUrl = URL.createObjectURL(jpgBlob);
+        setCopiedImage(false);
+        setShareModal({
+          previewUrl,
+          pngBlob,
+          waUrl,
+          summaryText,
+          customerName: statement.summary.customer.name,
+        });
+      } catch (err) {
+        setActionFeedback({
+          type: 'error',
+          text: err instanceof Error ? err.message : 'Não foi possível gerar a imagem para compartilhamento.',
+        });
+      } finally {
+        setSharingCustomerId(null);
+      }
+    },
+    [
+      sharingCustomerId,
+      balances,
       sales,
       saleItems,
       payments,
-      getTodayISODate(),
-      undefined,
-      paymentMethods
-    );
-
-    const summaryText = buildWhatsAppDebtSummary(statement, workspaceName, workspacePixKey);
-    const filename = `relatorio-${getCustomerSlug(item.customer.name)}.jpg`;
-
-    try {
-      const { jpgBlob, pngBlob } = await renderStatementToShareBlobs({
-        statement,
-        workspaceName,
-        workspaceLogo,
-        workspacePixKey,
-      });
-      const jpgFile = new File([jpgBlob], filename, { type: 'image/jpeg' });
-
-      const nav = navigator as Navigator & {
-        canShare?: (data?: ShareData) => boolean;
-      };
-
-      if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [jpgFile] }))) {
-        try {
-          await nav.share({
-            files: [jpgFile],
-            title: `Relatório — ${statement.summary.customer.name}`,
-            text: summaryText,
-          });
-          setActionFeedback({ type: 'success', text: 'Relatório compartilhado com sucesso.' });
-          return;
-        } catch (shareErr) {
-          if (shareErr instanceof Error && shareErr.name === 'AbortError') {
-            return;
-          }
-        }
-      }
-
-      const waPhone = formatPhoneForWhatsApp(statement.summary.customer.phone);
-      const waUrl = waPhone
-        ? `https://wa.me/${waPhone}?text=${encodeURIComponent(summaryText)}`
-        : `https://wa.me/?text=${encodeURIComponent(summaryText)}`;
-
-      const previewUrl = URL.createObjectURL(jpgBlob);
-      setCopiedImage(false);
-      setShareModal({
-        previewUrl,
-        pngBlob,
-        waUrl,
-        summaryText,
-        customerName: statement.summary.customer.name,
-      });
-    } catch (err) {
-      setActionFeedback({
-        type: 'error',
-        text: err instanceof Error ? err.message : 'Não foi possível gerar a imagem para compartilhamento.',
-      });
-    } finally {
-      setSharingCustomerId(null);
-    }
-  }
+      paymentMethods,
+      workspaceName,
+      workspacePixKey,
+      workspaceLogo,
+    ]
+  );
 
   /**
    * Copia a imagem PNG gerada para a área de transferência ou o texto caso haja restrição do navegador.
    */
-  async function handleCopyModalImage() {
+  const handleCopyModalImage = useCallback(async () => {
     if (!shareModal) return;
     try {
       if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
@@ -179,7 +192,7 @@ export function useCustomerDebtShare({
         text: 'Não foi possível copiar automaticamente neste navegador.',
       });
     }
-  }
+  }, [shareModal]);
 
   return {
     sharingCustomerId,
@@ -192,3 +205,4 @@ export function useCustomerDebtShare({
     setActionFeedback,
   };
 }
+

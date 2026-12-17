@@ -117,6 +117,7 @@ function IngredientPurchaseModalContent({
       subtitle="Lance vários ingredientes de uma vez para atualizar preços, gravar o histórico e recalcular o custo das receitas."
       maxWidthClassName="max-w-3xl"
       onCancel={handleClose}
+      cancelDisabled={submitting || savingNewIng}
     >
 
         {error && (

@@ -41,6 +41,8 @@ import {
   importWorkspaceBackupRecords,
   initializeDefaultCatalogsRecords,
   loadOlderPagedHistory,
+  recordCustomerContactRecord,
+  clearCustomerContactRecord,
   registerIngredientsPurchaseRecord,
   saveProductWithKitRecord,
   saveProductWithRecipeRecord,
@@ -621,6 +623,10 @@ export function useLedgerData(
     updateCustomer: (customerId: string, input: CustomerInput) =>
       updateCustomerRecord(getSessionCtx(), customerId, input),
     deleteCustomer: (customerId: string) => deleteCustomerRecord(getSessionCtx(), customerId),
+    recordCustomerContact: (customerId: string, contactDate?: string, note?: string) =>
+      recordCustomerContactRecord(getSessionCtx(), customerId, contactDate, note),
+    clearCustomerContact: (customerId: string) =>
+      clearCustomerContactRecord(getSessionCtx(), customerId),
     createCreditSale: (input: SaleInput) => createCreditSaleRecord(getSessionCtx(), input),
     updateCreditSale: (saleId: string, input: SaleInput) =>
       updateCreditSaleRecord(getSessionCtx(), saleId, input),

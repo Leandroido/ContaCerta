@@ -35,6 +35,7 @@ export function CustomerFormModal({
       title={editingCustomer ? 'Editar Cliente' : 'Novo Cliente'}
       maxWidthClassName="max-w-lg"
       onCancel={onClose}
+      cancelDisabled={submitting}
     >
 
         {formError && (

@@ -129,6 +129,7 @@ export function ProductFormModal({
       }
       maxWidthClassName="max-w-2xl"
       onCancel={onClose}
+      cancelDisabled={submitting || savingInlineIng}
     >
 
         {convertingFromKit && (

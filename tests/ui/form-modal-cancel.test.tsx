@@ -299,4 +299,61 @@ describe('Botão Cancelar fixo no topo à direita em telas de cadastro e ediçã
     await user.click(cancelButton);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('fecha o modal ao pressionar a tecla Escape', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+
+    render(
+      <CustomerFormModal
+        open={true}
+        editingCustomer={null}
+        form={{
+          name: '',
+          phone: '',
+          document: '',
+          address: '',
+          creditLimitText: '',
+          notes: '',
+        }}
+        setForm={vi.fn()}
+        submitting={false}
+        formError={null}
+        onClose={onClose}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    await user.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('não fecha o modal com a tecla Escape se cancelDisabled for verdadeiro', async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+
+    render(
+      <CustomerFormModal
+        open={true}
+        editingCustomer={null}
+        form={{
+          name: 'Teste',
+          phone: '',
+          document: '',
+          address: '',
+          creditLimitText: '',
+          notes: '',
+        }}
+        setForm={vi.fn()}
+        submitting={true}
+        formError={null}
+        onClose={onClose}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    await user.keyboard('{Escape}');
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });
+

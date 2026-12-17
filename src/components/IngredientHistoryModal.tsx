@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Plus, X } from 'lucide-react';
 import { IngredientPriceHistoryChart } from '@/src/components/IngredientPriceHistoryChart';
 import { formatProductQtyText } from '@/src/hooks/useProductsCatalog';
@@ -38,6 +38,7 @@ interface IngredientHistoryModalProps {
 
 /**
  * Modal de histórico de preços, variação percentual e registro rápido de cotação por ingrediente.
+ * Suporta fechamento via teclado (tecla Escape).
  */
 export function IngredientHistoryModal({
   historyIngredient,
@@ -63,6 +64,17 @@ export function IngredientHistoryModal({
   onClose,
   onSaveQuickHistory,
 }: IngredientHistoryModalProps) {
+  useEffect(() => {
+    if (!historyIngredient) return;
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !savingQuickHistory) {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [historyIngredient, savingQuickHistory, onClose]);
+
   if (!historyIngredient) return null;
 
   return (

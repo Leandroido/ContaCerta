@@ -139,6 +139,7 @@ function PaymentModalContent({
       subtitleClassName="hidden md:block text-xs text-slate-500 mt-0.5"
       maxWidthClassName="max-w-md"
       onCancel={handleClose}
+      cancelDisabled={submitting}
     >
 
         {error && (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
 
 interface FormModalShellProps {
@@ -15,6 +15,7 @@ interface FormModalShellProps {
 /**
  * Estrutura padrão de modais de cadastro e edição com cabeçalho fixo,
  * botão "Cancelar" sempre visível no topo à direita e área de conteúdo rolável.
+ * Suporta fechamento via teclado (tecla Escape).
  */
 export function FormModalShell({
   title,
@@ -26,6 +27,16 @@ export function FormModalShell({
   cancelDisabled = false,
   children,
 }: FormModalShellProps) {
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !cancelDisabled) {
+        onCancel();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onCancel, cancelDisabled]);
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
       <div
