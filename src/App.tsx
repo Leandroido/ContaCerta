@@ -4,12 +4,13 @@
  * navegação entre módulos (Visão Geral, Produtos, Clientes, Vendas, Relatórios e Equipe)
  * e abertura global dos modais de venda e pagamento.
  */
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Building2 } from 'lucide-react';
 import { AppShell, type AppSection } from '@/src/components/AppShell';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FirebaseProvider, useAuth } from '@/src/context/AuthContext';
 import { useLedgerData } from '@/src/hooks/useLedgerData';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import { useWorkspace } from '@/src/hooks/useWorkspace';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { OverviewPage } from '@/src/pages/OverviewPage';
@@ -75,6 +76,34 @@ function AuthenticatedWorkspace() {
   const [lastSaleCustomerId, setLastSaleCustomerId] = useState<string>('');
   const [paymentModalState, setPaymentModalState] = useState<{ open: boolean; customerId?: string }>({
     open: false,
+  });
+
+  const persistedNavState = useMemo(
+    () => ({
+      activeSection,
+      reportCustomerId,
+      lastSaleCustomerId,
+      saleModalState,
+      paymentModalState,
+    }),
+    [activeSection, reportCustomerId, lastSaleCustomerId, saleModalState, paymentModalState]
+  );
+
+  const restoreNavState = useCallback((saved: typeof persistedNavState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.activeSection) setActiveSection(saved.activeSection);
+    if (typeof saved.reportCustomerId === 'string') setReportCustomerId(saved.reportCustomerId);
+    if (typeof saved.lastSaleCustomerId === 'string') setLastSaleCustomerId(saved.lastSaleCustomerId);
+    if (saved.saleModalState && typeof saved.saleModalState.open === 'boolean') {
+      setSaleModalState(saved.saleModalState);
+    }
+    if (saved.paymentModalState && typeof saved.paymentModalState.open === 'boolean') {
+      setPaymentModalState(saved.paymentModalState);
+    }
+  }, []);
+
+  usePersistOnHide('contacerta:nav:workspace', persistedNavState, restoreNavState, {
+    enabled: Boolean(user && workspace.ready),
   });
 
   if (!authReady) {
@@ -359,7 +388,9 @@ function AuthenticatedWorkspace() {
         </Suspense>
       )}
 
-      {canEditActiveWorkspace && saleModalState.open && (
+      {canEditActiveWorkspace &&
+        saleModalState.open &&
+        !(saleModalState.saleId && !editingSale && ledger.loading) && (
         <Suspense fallback={null}>
           <SaleModal
             open={saleModalState.open}

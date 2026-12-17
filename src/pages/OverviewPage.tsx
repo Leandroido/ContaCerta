@@ -58,6 +58,7 @@ export function OverviewPage({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const customerModal = useCustomerForm({
+    persistKey: 'contacerta:form:customer:overview',
     onCreateCustomer,
     onSaved: (savedName) => setSearchQuery(savedName),
   });

@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   buildDuplicateProductName,
   centsToInputString,
@@ -203,6 +204,68 @@ export function useKitModalForm({
       setIngredientRows([]);
     }
   }, [open, editingKit, duplicateFromKit, kitItems, recipeItems, products, todayIso]);
+
+  const persistedKitState = useMemo(
+    () => ({
+      name,
+      sku,
+      category,
+      unit,
+      priceText,
+      active,
+      showInSales,
+      pricingMode,
+      rows,
+      ingredientRows,
+      showInlineIngForm,
+      inlineIngForm,
+      productQuery,
+    }),
+    [
+      name,
+      sku,
+      category,
+      unit,
+      priceText,
+      active,
+      showInSales,
+      pricingMode,
+      rows,
+      ingredientRows,
+      showInlineIngForm,
+      inlineIngForm,
+      productQuery,
+    ]
+  );
+
+  const restoreKitState = useCallback((saved: typeof persistedKitState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.name === 'string') setName(saved.name);
+    if (typeof saved.sku === 'string') setSku(saved.sku);
+    if (typeof saved.category === 'string') setCategory(saved.category);
+    if (typeof saved.unit === 'string') setUnit(saved.unit);
+    if (typeof saved.priceText === 'string') setPriceText(saved.priceText);
+    if (typeof saved.active === 'boolean') setActive(saved.active);
+    if (typeof saved.showInSales === 'boolean') setShowInSales(saved.showInSales);
+    if (saved.pricingMode === 'sum' || saved.pricingMode === 'average') setPricingMode(saved.pricingMode);
+    if (Array.isArray(saved.rows)) setRows(saved.rows);
+    if (Array.isArray(saved.ingredientRows)) setIngredientRows(saved.ingredientRows);
+    if (typeof saved.showInlineIngForm === 'boolean') setShowInlineIngForm(saved.showInlineIngForm);
+    if (saved.inlineIngForm && typeof saved.inlineIngForm === 'object') setInlineIngForm(saved.inlineIngForm);
+    if (typeof saved.productQuery === 'string') setProductQuery(saved.productQuery);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide(
+    `contacerta:form:kit:${editingKit?.id ?? duplicateFromKit?.id ?? 'new'}`,
+    persistedKitState,
+    restoreKitState,
+    { enabled: open }
+  );
+
+  function handleClose() {
+    clearPersisted();
+    onClose();
+  }
 
   const productsById = useMemo(() => {
     const map = new Map<string, Product>();
@@ -456,6 +519,7 @@ export function useKitModalForm({
         items: linesPayload,
         ingredientItems: ingredientPayload,
       });
+      clearPersisted();
       onClose();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Erro ao salvar kit de produtos.');
@@ -516,5 +580,6 @@ export function useKitModalForm({
     handleChangeKitIngredient,
     handleSaveInlineIngredient,
     handleSubmit,
+    handleClose,
   };
 }

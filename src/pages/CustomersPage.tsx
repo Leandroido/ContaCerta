@@ -45,6 +45,7 @@ export function CustomersPage({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const customerModal = useCustomerForm({
+    persistKey: 'contacerta:form:customer:customers',
     onCreateCustomer,
     onUpdateCustomer,
   });

@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import { centsToInputString, parseBRLToCents } from '@/src/utils/ledger';
 import type { Customer, CustomerInput } from '@/src/types/ledger';
 
@@ -11,6 +12,12 @@ export interface CustomerFormValues {
   notes: string;
 }
 
+interface PersistedCustomerFormState {
+  modalOpen: boolean;
+  editingCustomer: Customer | null;
+  form: CustomerFormValues;
+}
+
 const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
   name: '',
   phone: '',
@@ -21,6 +28,7 @@ const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
 };
 
 interface UseCustomerFormOptions {
+  persistKey?: string;
   onCreateCustomer: (input: CustomerInput) => Promise<string>;
   onUpdateCustomer?: (customerId: string, input: CustomerInput) => Promise<void>;
   onSaved?: (savedName: string) => void;
@@ -30,6 +38,7 @@ interface UseCustomerFormOptions {
  * Gerencia o estado e a validação do modal de criação/edição de clientes.
  */
 export function useCustomerForm({
+  persistKey = 'contacerta:form:customer',
   onCreateCustomer,
   onUpdateCustomer,
   onSaved,
@@ -39,6 +48,22 @@ export function useCustomerForm({
   const [form, setForm] = useState<CustomerFormValues>(EMPTY_CUSTOMER_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  const persistedState = useMemo<PersistedCustomerFormState>(
+    () => ({ modalOpen, editingCustomer, form }),
+    [modalOpen, editingCustomer, form]
+  );
+
+  const restoreState = useCallback((saved: PersistedCustomerFormState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.modalOpen) {
+      setModalOpen(true);
+      setEditingCustomer(saved.editingCustomer ?? null);
+      if (saved.form) setForm(saved.form);
+    }
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide(persistKey, persistedState, restoreState);
 
   function openCreateModal(prefillName = '') {
     setEditingCustomer(null);
@@ -65,6 +90,7 @@ export function useCustomerForm({
   }
 
   function closeModal() {
+    clearPersisted();
     setModalOpen(false);
   }
 
@@ -98,6 +124,7 @@ export function useCustomerForm({
       } else {
         await onCreateCustomer(payload);
       }
+      clearPersisted();
       setModalOpen(false);
       onSaved?.(form.name.trim());
     } catch (err) {

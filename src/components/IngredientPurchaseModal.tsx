@@ -94,6 +94,7 @@ function IngredientPurchaseModalContent({
     handleChangeIngredient,
     handleSaveInlineIngredient,
     handleSubmit,
+    handleClose,
   } = useIngredientPurchaseForm({
     ingredients,
     customUnits,
@@ -119,7 +120,7 @@ function IngredientPurchaseModalContent({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Fechar janela"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
           >
@@ -461,7 +462,7 @@ function IngredientPurchaseModalContent({
           <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-1">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
             >
               Cancelar

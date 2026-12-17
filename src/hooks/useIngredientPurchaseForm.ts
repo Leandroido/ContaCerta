@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   validateBulkIngredientPurchase,
   type IngredientPurchaseInput,
@@ -86,6 +87,43 @@ export function useIngredientPurchaseForm({
   const [newIngPriceText, setNewIngPriceText] = useState('');
   const [newIngError, setNewIngError] = useState<string | null>(null);
   const [savingNewIng, setSavingNewIng] = useState(false);
+
+  const persistedPurchaseState = useMemo(
+    () => ({
+      purchaseDate,
+      supplierOrNotes,
+      rows,
+      showNewIng,
+      newIngName,
+      newIngQtyText,
+      newIngUnit,
+      newIngPriceText,
+    }),
+    [purchaseDate, supplierOrNotes, rows, showNewIng, newIngName, newIngQtyText, newIngUnit, newIngPriceText]
+  );
+
+  const restorePurchaseState = useCallback((saved: typeof persistedPurchaseState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.purchaseDate === 'string') setPurchaseDate(saved.purchaseDate);
+    if (typeof saved.supplierOrNotes === 'string') setSupplierOrNotes(saved.supplierOrNotes);
+    if (Array.isArray(saved.rows)) setRows(saved.rows);
+    if (typeof saved.showNewIng === 'boolean') setShowNewIng(saved.showNewIng);
+    if (typeof saved.newIngName === 'string') setNewIngName(saved.newIngName);
+    if (typeof saved.newIngQtyText === 'string') setNewIngQtyText(saved.newIngQtyText);
+    if (typeof saved.newIngUnit === 'string') setNewIngUnit(saved.newIngUnit);
+    if (typeof saved.newIngPriceText === 'string') setNewIngPriceText(saved.newIngPriceText);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide(
+    'contacerta:form:ingredient_purchase',
+    persistedPurchaseState,
+    restorePurchaseState
+  );
+
+  function handleClose() {
+    clearPersisted();
+    onClose();
+  }
 
   const measureUnitOptions = useMemo(
     () => mergeUnitOptions(MEASURE_UNITS, customUnits),
@@ -263,6 +301,7 @@ export function useIngredientPurchaseForm({
       onPurchaseCompleted(
         `Compra registrada (${formatBRL(result.totalSpentCents)}): ${ingLabel}${prodLabel}.`
       );
+      clearPersisted();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao registrar entrada de compra.');
@@ -302,5 +341,6 @@ export function useIngredientPurchaseForm({
     handleChangeIngredient,
     handleSaveInlineIngredient,
     handleSubmit,
+    handleClose,
   };
 }

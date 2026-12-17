@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   buildDuplicateProductName,
   centsToInputString,
@@ -187,6 +188,92 @@ export function useProductsCatalog({
   const [quickHistoryNotes, setQuickHistoryNotes] = useState('');
   const [quickHistoryError, setQuickHistoryError] = useState<string | null>(null);
   const [savingQuickHistory, setSavingQuickHistory] = useState(false);
+
+  const persistedCatalogState = useMemo(
+    () => ({
+      viewTab,
+      modalOpen,
+      editingProduct,
+      duplicatingProduct,
+      convertingFromKit,
+      kitModalOpen,
+      editingKit,
+      duplicatingKit,
+      form,
+      recipeRows,
+      showInlineIngForm,
+      inlineIngForm,
+      ingModalOpen,
+      editingIngredient,
+      ingForm,
+      forceLogHistory,
+      purchaseModalOpen,
+      historyIngredientId,
+      quickHistoryFormOpen,
+      quickHistoryPriceText,
+      quickHistoryQtyText,
+      quickHistoryDate,
+      quickHistoryNotes,
+    }),
+    [
+      viewTab,
+      modalOpen,
+      editingProduct,
+      duplicatingProduct,
+      convertingFromKit,
+      kitModalOpen,
+      editingKit,
+      duplicatingKit,
+      form,
+      recipeRows,
+      showInlineIngForm,
+      inlineIngForm,
+      ingModalOpen,
+      editingIngredient,
+      ingForm,
+      forceLogHistory,
+      purchaseModalOpen,
+      historyIngredientId,
+      quickHistoryFormOpen,
+      quickHistoryPriceText,
+      quickHistoryQtyText,
+      quickHistoryDate,
+      quickHistoryNotes,
+    ]
+  );
+
+  const restoreCatalogState = useCallback((saved: typeof persistedCatalogState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.viewTab === 'products' || saved.viewTab === 'ingredients') setViewTab(saved.viewTab);
+    if (typeof saved.modalOpen === 'boolean') setModalOpen(saved.modalOpen);
+    if (saved.editingProduct !== undefined) setEditingProduct(saved.editingProduct);
+    if (typeof saved.duplicatingProduct === 'boolean') setDuplicatingProduct(saved.duplicatingProduct);
+    if (typeof saved.convertingFromKit === 'boolean') setConvertingFromKit(saved.convertingFromKit);
+    if (typeof saved.kitModalOpen === 'boolean') setKitModalOpen(saved.kitModalOpen);
+    if (saved.editingKit !== undefined) setEditingKit(saved.editingKit);
+    if (saved.duplicatingKit !== undefined) setDuplicatingKit(saved.duplicatingKit);
+    if (saved.form && typeof saved.form === 'object') setForm(saved.form);
+    if (Array.isArray(saved.recipeRows)) setRecipeRows(saved.recipeRows);
+    if (typeof saved.showInlineIngForm === 'boolean') setShowInlineIngForm(saved.showInlineIngForm);
+    if (saved.inlineIngForm && typeof saved.inlineIngForm === 'object') setInlineIngForm(saved.inlineIngForm);
+    if (typeof saved.ingModalOpen === 'boolean') setIngModalOpen(saved.ingModalOpen);
+    if (saved.editingIngredient !== undefined) setEditingIngredient(saved.editingIngredient);
+    if (saved.ingForm && typeof saved.ingForm === 'object') setIngForm(saved.ingForm);
+    if (typeof saved.forceLogHistory === 'boolean') setForceLogHistory(saved.forceLogHistory);
+    if (typeof saved.purchaseModalOpen === 'boolean') setPurchaseModalOpen(saved.purchaseModalOpen);
+    if (saved.historyIngredientId !== undefined) setHistoryIngredientId(saved.historyIngredientId);
+    if (typeof saved.quickHistoryFormOpen === 'boolean') setQuickHistoryFormOpen(saved.quickHistoryFormOpen);
+    if (typeof saved.quickHistoryPriceText === 'string') setQuickHistoryPriceText(saved.quickHistoryPriceText);
+    if (typeof saved.quickHistoryQtyText === 'string') setQuickHistoryQtyText(saved.quickHistoryQtyText);
+    if (typeof saved.quickHistoryDate === 'string') setQuickHistoryDate(saved.quickHistoryDate);
+    if (typeof saved.quickHistoryNotes === 'string') setQuickHistoryNotes(saved.quickHistoryNotes);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide(
+    'contacerta:catalog:products',
+    persistedCatalogState,
+    restoreCatalogState
+  );
 
   const ingredientsById = useMemo(() => {
     const map = new Map<string, Ingredient>();
@@ -656,6 +743,7 @@ export function useProductsCatalog({
         recipeNotes: trimmedRecipeNotes || undefined,
         recipeCompleted: recipePayload.length > 0 ? isRecipeCompleted : undefined,
       });
+      clearPersisted();
       setModalOpen(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Erro ao salvar produto.');
@@ -748,6 +836,7 @@ export function useProductsCatalog({
       } else {
         await onCreateIngredient(payload);
       }
+      clearPersisted();
       setIngModalOpen(false);
     } catch (err) {
       setIngFormError(err instanceof Error ? err.message : 'Erro ao salvar ingrediente.');
@@ -814,6 +903,7 @@ export function useProductsCatalog({
         },
         { forceLogHistory: true }
       );
+      clearPersisted();
       setQuickHistoryFormOpen(false);
       setQuickHistoryNotes('');
     } catch (err) {

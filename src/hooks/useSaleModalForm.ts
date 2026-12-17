@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   BLUEPRINT_LIMITS,
   calculateLineSubtotalCents,
@@ -186,6 +187,100 @@ export function useSaleModalForm({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [consecutiveSuccess, setConsecutiveSuccess] = useState<string | null>(null);
+
+  const persistedSaleState = useMemo(
+    () => ({
+      customerId,
+      customerQuery,
+      showNewCustomerForm,
+      newCustomerName,
+      newCustomerPhone,
+      newCustomerDocument,
+      newCustomerCreditLimitText,
+      showNewProductForm,
+      newProductName,
+      newProductUnit,
+      newProductPriceText,
+      newProductCategory,
+      newProductSku,
+      saleType,
+      cashMethod,
+      saleDate,
+      dueDate,
+      dueDateEdited,
+      discountMode,
+      discountText,
+      notes,
+      rowsEdited,
+      rows,
+    }),
+    [
+      customerId,
+      customerQuery,
+      showNewCustomerForm,
+      newCustomerName,
+      newCustomerPhone,
+      newCustomerDocument,
+      newCustomerCreditLimitText,
+      showNewProductForm,
+      newProductName,
+      newProductUnit,
+      newProductPriceText,
+      newProductCategory,
+      newProductSku,
+      saleType,
+      cashMethod,
+      saleDate,
+      dueDate,
+      dueDateEdited,
+      discountMode,
+      discountText,
+      notes,
+      rowsEdited,
+      rows,
+    ]
+  );
+
+  const restoreSaleState = useCallback((saved: typeof persistedSaleState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.customerId === 'string') setCustomerId(saved.customerId);
+    if (typeof saved.customerQuery === 'string') setCustomerQuery(saved.customerQuery);
+    if (typeof saved.showNewCustomerForm === 'boolean') setShowNewCustomerForm(saved.showNewCustomerForm);
+    if (typeof saved.newCustomerName === 'string') setNewCustomerName(saved.newCustomerName);
+    if (typeof saved.newCustomerPhone === 'string') setNewCustomerPhone(saved.newCustomerPhone);
+    if (typeof saved.newCustomerDocument === 'string') setNewCustomerDocument(saved.newCustomerDocument);
+    if (typeof saved.newCustomerCreditLimitText === 'string') {
+      setNewCustomerCreditLimitText(saved.newCustomerCreditLimitText);
+    }
+    if (typeof saved.showNewProductForm === 'boolean') setShowNewProductForm(saved.showNewProductForm);
+    if (typeof saved.newProductName === 'string') setNewProductName(saved.newProductName);
+    if (typeof saved.newProductUnit === 'string') setNewProductUnit(saved.newProductUnit);
+    if (typeof saved.newProductPriceText === 'string') setNewProductPriceText(saved.newProductPriceText);
+    if (typeof saved.newProductCategory === 'string') setNewProductCategory(saved.newProductCategory);
+    if (typeof saved.newProductSku === 'string') setNewProductSku(saved.newProductSku);
+    if (saved.saleType === 'credit' || saved.saleType === 'cash') setSaleType(saved.saleType);
+    if (typeof saved.cashMethod === 'string') setCashMethod(saved.cashMethod);
+    if (typeof saved.saleDate === 'string') setSaleDate(saved.saleDate);
+    if (typeof saved.dueDate === 'string') setDueDate(saved.dueDate);
+    if (typeof saved.dueDateEdited === 'boolean') setDueDateEdited(saved.dueDateEdited);
+    if (saved.discountMode === 'brl' || saved.discountMode === 'percent') setDiscountMode(saved.discountMode);
+    if (typeof saved.discountText === 'string') setDiscountText(saved.discountText);
+    if (typeof saved.notes === 'string') setNotes(saved.notes);
+    if (typeof saved.rowsEdited === 'boolean') setRowsEdited(saved.rowsEdited);
+    if (Array.isArray(saved.rows) && saved.rows.length > 0) setRows(saved.rows);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide(
+    `contacerta:form:sale:${editingSale?.id ?? 'new'}`,
+    persistedSaleState,
+    restoreSaleState,
+    { enabled: open }
+  );
+
+  function handleClose() {
+    clearPersisted();
+    onClose();
+  }
 
   const customerInputRef = useRef<HTMLInputElement | null>(null);
   const newCustomerNameRef = useRef<HTMLInputElement | null>(null);
@@ -594,10 +689,12 @@ export function useSaleModalForm({
       };
       if (editingSale && onUpdateSale) {
         await onUpdateSale(editingSale.id, payload);
+        clearPersisted();
         onSaleCustomerUsed?.(selectedSummary.customer.id);
         onClose();
       } else {
         await onCreateSale(payload);
+        clearPersisted();
         onSaleCustomerUsed?.(selectedSummary.customer.id);
         if (keepOpenForSameCustomer) {
           setRows(createInitialSaleRows(activeProducts));
@@ -640,6 +737,7 @@ export function useSaleModalForm({
     setSubmitting(true);
     try {
       await onDeleteSale(editingSale.id);
+      clearPersisted();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao excluir venda.');
@@ -737,5 +835,6 @@ export function useSaleModalForm({
     submitSale,
     handleSubmit,
     handleDelete,
+    handleClose,
   };
 }

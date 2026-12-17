@@ -82,9 +82,12 @@ function formatQtyText(qty: number): string {
  * Modal de criação e edição de kits de produtos e ingredientes extras.
  */
 export function KitModal(props: KitModalProps) {
+  if (!props.open) return null;
+  return <KitModalContent {...props} />;
+}
+
+function KitModalContent(props: KitModalProps) {
   const {
-    open,
-    onClose,
     products,
     customUnits,
     ingredients,
@@ -147,9 +150,8 @@ export function KitModal(props: KitModalProps) {
     handleChangeKitIngredient,
     handleSaveInlineIngredient,
     handleSubmit,
+    handleClose,
   } = useKitModalForm(props);
-
-  if (!open) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
@@ -174,7 +176,7 @@ export function KitModal(props: KitModalProps) {
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Fechar janela"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
           >
@@ -779,7 +781,7 @@ export function KitModal(props: KitModalProps) {
             <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3">
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
               >
                 Cancelar

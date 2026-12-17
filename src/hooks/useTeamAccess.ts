@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import { GmailAuthRequiredError, sendGmailInviteEmail } from '@/src/services/gmailService';
 import { buildInviteEmailDraft } from '@/src/utils/inviteEmail';
 import type { PlatformAdminInput, WorkspaceInvite, WorkspaceRole } from '@/src/types/ledger';
@@ -46,6 +47,32 @@ export function useTeamAccess({
   const [confirmDeleteAdminId, setConfirmDeleteAdminId] = useState<string | null>(null);
   const [adminFeedback, setAdminFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const persistedTeamState = useMemo(
+    () => ({
+      inviteEmail,
+      inviteRole,
+      newAdminEmail,
+      newAdminLabel,
+      editingAdminId,
+      editAdminEmail,
+      editAdminLabel,
+    }),
+    [inviteEmail, inviteRole, newAdminEmail, newAdminLabel, editingAdminId, editAdminEmail, editAdminLabel]
+  );
+
+  const restoreTeamState = useCallback((saved: typeof persistedTeamState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.inviteEmail === 'string') setInviteEmail(saved.inviteEmail);
+    if (saved.inviteRole === 'operator' || saved.inviteRole === 'viewer') setInviteRole(saved.inviteRole);
+    if (typeof saved.newAdminEmail === 'string') setNewAdminEmail(saved.newAdminEmail);
+    if (typeof saved.newAdminLabel === 'string') setNewAdminLabel(saved.newAdminLabel);
+    if (saved.editingAdminId !== undefined) setEditingAdminId(saved.editingAdminId);
+    if (typeof saved.editAdminEmail === 'string') setEditAdminEmail(saved.editAdminEmail);
+    if (typeof saved.editAdminLabel === 'string') setEditAdminLabel(saved.editAdminLabel);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide('contacerta:form:team_access', persistedTeamState, restoreTeamState);
+
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
   const emailDraftPreview = emailModalInvite ? buildInviteEmailDraft(emailModalInvite, appUrl) : null;
 
@@ -56,6 +83,7 @@ export function useTeamAccess({
     setInviting(true);
     try {
       const createdInvite = await onInviteMember(inviteEmail, inviteRole);
+      clearPersisted();
       setInviteSuccess(
         `Convite registrado para ${createdInvite.invitedEmail}. Confirme abaixo o envio do e-mail via Gmail ou copie o link de acesso.`
       );

@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   BLUEPRINT_LIMITS,
   centsToInputString,
@@ -24,8 +25,21 @@ interface PaymentModalProps {
   onCreatePayment: (input: PaymentInput) => Promise<void>;
 }
 
+interface PersistedPaymentFormState {
+  customerId: string;
+  amountText: string;
+  paymentDate: string;
+  method: PaymentMethod;
+  notes: string;
+}
+
 /** Modal para registro de pagamentos e baixas parciais ou totais com formas de pagamento dinâmicas do banco. */
-export function PaymentModal({
+export function PaymentModal(props: PaymentModalProps) {
+  if (!props.open) return null;
+  return <PaymentModalContent {...props} />;
+}
+
+function PaymentModalContent({
   open,
   onClose,
   balances,
@@ -50,7 +64,28 @@ export function PaymentModal({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (!open) return null;
+  const persistedState = useMemo<PersistedPaymentFormState>(
+    () => ({ customerId, amountText, paymentDate, method, notes }),
+    [customerId, amountText, paymentDate, method, notes]
+  );
+
+  const restoreState = useCallback((saved: PersistedPaymentFormState) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (typeof saved.customerId === 'string') setCustomerId(saved.customerId);
+    if (typeof saved.amountText === 'string') setAmountText(saved.amountText);
+    if (typeof saved.paymentDate === 'string') setPaymentDate(saved.paymentDate);
+    if (typeof saved.method === 'string') setMethod(saved.method);
+    if (typeof saved.notes === 'string') setNotes(saved.notes);
+  }, []);
+
+  const { clearPersisted } = usePersistOnHide('contacerta:form:payment', persistedState, restoreState, {
+    enabled: open,
+  });
+
+  function handleClose() {
+    clearPersisted();
+    onClose();
+  }
 
   const selectedSummary = balances.find((b) => b.customer.id === customerId);
 
@@ -83,6 +118,7 @@ export function PaymentModal({
         method,
         notes,
       });
+      clearPersisted();
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao registrar pagamento.');
@@ -106,7 +142,7 @@ export function PaymentModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Fechar janela"
             className="min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 -mt-1 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
           >
@@ -200,7 +236,7 @@ export function PaymentModal({
           <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="min-h-[44px] px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
             >
               Cancelar

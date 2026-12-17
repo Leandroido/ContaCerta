@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import { getTodayISODate } from '@/src/utils/ledger';
 import {
   getPeriodRangeForPreset,
@@ -59,6 +60,32 @@ export function useSalesFilters({
   const [confirmDeleteSaleId, setConfirmDeleteSaleId] = useState<string | null>(null);
   const [confirmDeletePaymentId, setConfirmDeletePaymentId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const persistedSalesFilters = useMemo(
+    () => ({
+      tab,
+      periodPreset,
+      periodStartDate,
+      periodEndDate,
+      selectedCustomerId,
+      customerFilterQuery,
+      search,
+    }),
+    [tab, periodPreset, periodStartDate, periodEndDate, selectedCustomerId, customerFilterQuery, search]
+  );
+
+  const restoreSalesFilters = useCallback((saved: typeof persistedSalesFilters) => {
+    if (!saved || typeof saved !== 'object') return;
+    if (saved.tab === 'items' || saved.tab === 'sales' || saved.tab === 'payments') setTab(saved.tab);
+    if (saved.periodPreset) setPeriodPreset(saved.periodPreset);
+    if (typeof saved.periodStartDate === 'string') setPeriodStartDate(saved.periodStartDate);
+    if (typeof saved.periodEndDate === 'string') setPeriodEndDate(saved.periodEndDate);
+    if (typeof saved.selectedCustomerId === 'string') setSelectedCustomerId(saved.selectedCustomerId);
+    if (typeof saved.customerFilterQuery === 'string') setCustomerFilterQuery(saved.customerFilterQuery);
+    if (typeof saved.search === 'string') setSearch(saved.search);
+  }, []);
+
+  usePersistOnHide('contacerta:nav:sales_filters', persistedSalesFilters, restoreSalesFilters);
 
   const filteredCustomerBalancesForFilter = useMemo(() => {
     const q = customerFilterQuery.trim().toLowerCase();
