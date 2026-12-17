@@ -170,4 +170,106 @@ describe('Alertas de histórico parcial e cobrança rápida na Visão Geral', ()
     await user.click(screen.getByRole('button', { name: /Carregar registros antigos/i }));
     expect(onLoadReportOlder).toHaveBeenCalledTimes(1);
   });
+
+  it('oferece atalhos de Nova Venda e Cobrar no WhatsApp na página de Clientes', async () => {
+    const user = userEvent.setup();
+    const onNewSale = vi.fn();
+    const settledBalance: CustomerBalanceSummary = {
+      customer: makeCustomer('c_quitado', 'Diego Quitado', '(11) 96666-3333'),
+      totalPurchasedCents: 4000,
+      totalPaidCents: 4000,
+      balanceDueCents: 0,
+      overdueCents: 0,
+      openSalesCount: 0,
+      itemsCount: 1,
+      lastSaleDate: todayIso,
+      lastPaymentDate: todayIso,
+      nextDueDate: null,
+      creditLimitExceeded: false,
+      status: 'quitado',
+    };
+
+    render(
+      <CustomersPage
+        loading={false}
+        canEdit={true}
+        workspaceName="Padaria Central"
+        workspacePixKey="pix@padaria.com"
+        balances={[overdueBalance, settledBalance]}
+        onCreateCustomer={vi.fn().mockResolvedValue('c_new')}
+        onUpdateCustomer={vi.fn().mockResolvedValue(undefined)}
+        onDeleteCustomer={vi.fn().mockResolvedValue(undefined)}
+        onNewSale={onNewSale}
+        onOpenReport={vi.fn()}
+        onRecordPayment={vi.fn()}
+      />
+    );
+
+    const newSaleButtons = screen.getAllByRole('button', { name: /Nova venda para Ana Atrasada/i });
+    await user.click(newSaleButtons[0]);
+    expect(onNewSale).toHaveBeenCalledWith('c_overdue');
+
+    const waLinks = screen.getAllByRole('link', { name: /Cobrar Ana Atrasada no WhatsApp/i });
+    expect(waLinks.length).toBeGreaterThan(0);
+    const href = decodeURIComponent(waLinks[0].getAttribute('href') ?? '');
+    expect(href).toContain('https://wa.me/5511988881111?text=');
+    expect(href).toContain('Padaria Central');
+    expect(href).toContain('120,00');
+    expect(href).toContain('pix@padaria.com');
+
+    expect(screen.queryByRole('link', { name: /Cobrar Diego Quitado no WhatsApp/i })).not.toBeInTheDocument();
+  });
+
+  it('aciona onShareWhatsApp para gerar imagem e compartilhar nas páginas de Visão Geral e Clientes', async () => {
+    const user = userEvent.setup();
+    const onShareOverview = vi.fn();
+    const onShareCustomers = vi.fn();
+
+    const { unmount } = render(
+      <OverviewPage
+        loading={false}
+        canEdit={true}
+        workspaceName="Padaria Central"
+        workspacePixKey="pix@padaria.com"
+        balances={[overdueBalance]}
+        pendingInvites={[]}
+        hasAnyData={true}
+        onNavigate={vi.fn()}
+        onOpenReport={vi.fn()}
+        onNewSale={vi.fn()}
+        onRecordPayment={vi.fn()}
+        onShareWhatsApp={onShareOverview}
+        onCreateCustomer={vi.fn().mockResolvedValue('c_new')}
+        onAcceptInvite={vi.fn().mockResolvedValue(undefined)}
+        onSeedSampleData={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    const overviewButtons = screen.getAllByRole('button', { name: /Cobrar Ana Atrasada no WhatsApp/i });
+    expect(overviewButtons.length).toBeGreaterThan(0);
+    await user.click(overviewButtons[0]);
+    expect(onShareOverview).toHaveBeenCalledWith('c_overdue');
+    unmount();
+
+    render(
+      <CustomersPage
+        loading={false}
+        canEdit={true}
+        workspaceName="Padaria Central"
+        workspacePixKey="pix@padaria.com"
+        balances={[overdueBalance]}
+        onCreateCustomer={vi.fn().mockResolvedValue('c_new')}
+        onUpdateCustomer={vi.fn().mockResolvedValue(undefined)}
+        onDeleteCustomer={vi.fn().mockResolvedValue(undefined)}
+        onOpenReport={vi.fn()}
+        onRecordPayment={vi.fn()}
+        onShareWhatsApp={onShareCustomers}
+      />
+    );
+
+    const customerButtons = screen.getAllByRole('button', { name: /Cobrar Ana Atrasada no WhatsApp/i });
+    expect(customerButtons.length).toBeGreaterThan(0);
+    await user.click(customerButtons[0]);
+    expect(onShareCustomers).toHaveBeenCalledWith('c_overdue');
+  });
 });

@@ -5,10 +5,12 @@
  * e abertura global dos modais de venda e pagamento.
  */
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Building2 } from 'lucide-react';
+import { Building2, X } from 'lucide-react';
 import { AppShell, type AppSection } from '@/src/components/AppShell';
+import { DebtShareModal } from '@/src/components/DebtShareModal';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FirebaseProvider, useAuth } from '@/src/context/AuthContext';
+import { useCustomerDebtShare } from '@/src/hooks/useCustomerDebtShare';
 import { useLedgerData } from '@/src/hooks/useLedgerData';
 import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import { useWorkspace } from '@/src/hooks/useWorkspace';
@@ -64,6 +66,17 @@ function AuthenticatedWorkspace() {
 
   const ledger = useLedgerData(workspace.activeWorkspaceId, workspace.activeRole, {
     includeProductionCatalogs: productionCatalogsEnabled,
+  });
+
+  const debtShare = useCustomerDebtShare({
+    workspaceName: workspace.activeWorkspace?.name ?? 'ContaCerta',
+    workspaceLogo: workspace.workspaceLogo,
+    workspacePixKey: workspace.activeWorkspace?.pixKey ?? '',
+    balances: ledger.customerBalances,
+    sales: ledger.sales,
+    saleItems: ledger.saleItems,
+    payments: ledger.payments,
+    paymentMethods: ledger.paymentMethods,
   });
 
   useEffect(() => {
@@ -231,6 +244,8 @@ function AuthenticatedWorkspace() {
               onOpenReport={openReportForCustomer}
               onNewSale={(customerId) => setSaleModalState({ open: true, customerId })}
               onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
+              onShareWhatsApp={debtShare.shareCustomerDebt}
+              sharingCustomerId={debtShare.sharingCustomerId}
               onCreateCustomer={ledger.createCustomer}
               onAcceptInvite={workspace.acceptInvite}
               onSeedSampleData={ledger.seedSampleData}
@@ -271,12 +286,17 @@ function AuthenticatedWorkspace() {
               <CustomersPage
                 loading={ledger.loading}
                 canEdit={canEditActiveWorkspace}
+                workspaceName={workspace.activeWorkspace?.name ?? 'ContaCerta'}
+                workspacePixKey={workspace.activeWorkspace?.pixKey ?? ''}
                 balances={ledger.customerBalances}
                 onCreateCustomer={ledger.createCustomer}
                 onUpdateCustomer={ledger.updateCustomer}
                 onDeleteCustomer={ledger.deleteCustomer}
+                onNewSale={(customerId) => setSaleModalState({ open: true, customerId })}
                 onOpenReport={openReportForCustomer}
                 onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
+                onShareWhatsApp={debtShare.shareCustomerDebt}
+                sharingCustomerId={debtShare.sharingCustomerId}
                 hasTruncatedHistory={ledger.hasTruncatedHistory}
                 loadingOlderHistory={ledger.loadingOlderHistory}
                 onLoadOlderHistory={ledger.loadOlderHistory}
@@ -455,6 +475,35 @@ function AuthenticatedWorkspace() {
             onCreatePayment={ledger.createPayment}
           />
         </Suspense>
+      )}
+
+      <DebtShareModal
+        shareModal={debtShare.shareModal}
+        copiedImage={debtShare.copiedImage}
+        onClose={debtShare.closeShareModal}
+        onCopyImage={debtShare.handleCopyModalImage}
+      />
+
+      {debtShare.actionFeedback && (
+        <div className="no-print fixed bottom-20 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 max-w-md">
+          <div
+            className={`p-3 text-sm rounded-lg border shadow-lg flex items-center justify-between gap-3 ${
+              debtShare.actionFeedback.type === 'error'
+                ? 'text-red-800 bg-red-50 border-red-200'
+                : 'text-emerald-800 bg-emerald-50 border-emerald-200'
+            }`}
+          >
+            <span>{debtShare.actionFeedback.text}</span>
+            <button
+              type="button"
+              onClick={() => debtShare.setActionFeedback(null)}
+              className="text-slate-500 hover:text-slate-800 p-1"
+              aria-label="Fechar mensagem"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
       )}
     </AppShell>
   );

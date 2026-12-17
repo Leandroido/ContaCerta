@@ -3,8 +3,10 @@ import {
   AlertCircle,
   CheckCircle2,
   FileSpreadsheet,
+  MessageCircle,
   Pencil,
   Plus,
+  Receipt,
   Search,
   Trash2,
   Wallet,
@@ -14,17 +16,23 @@ import { CustomerFormModal } from '@/src/components/CustomerFormModal';
 import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { useCustomerForm } from '@/src/hooks/useCustomerForm';
 import { formatBRL } from '@/src/utils/ledger';
+import { buildQuickChargeWhatsAppUrl } from '@/src/utils/whatsapp';
 import type { CustomerBalanceSummary, CustomerInput } from '@/src/types/ledger';
 
 interface CustomersPageProps {
   loading: boolean;
   canEdit: boolean;
+  workspaceName?: string;
+  workspacePixKey?: string;
   balances: CustomerBalanceSummary[];
   onCreateCustomer: (input: CustomerInput) => Promise<string>;
   onUpdateCustomer: (customerId: string, input: CustomerInput) => Promise<void>;
   onDeleteCustomer: (customerId: string) => Promise<void>;
+  onNewSale?: (customerId: string) => void;
   onOpenReport: (customerId: string) => void;
   onRecordPayment: (customerId: string) => void;
+  onShareWhatsApp?: (customerId: string) => void;
+  sharingCustomerId?: string | null;
   hasTruncatedHistory?: boolean;
   loadingOlderHistory?: boolean;
   onLoadOlderHistory?: () => Promise<void>;
@@ -36,12 +44,17 @@ interface CustomersPageProps {
 export function CustomersPage({
   loading,
   canEdit,
+  workspaceName = 'ContaCerta',
+  workspacePixKey = '',
   balances,
   onCreateCustomer,
   onUpdateCustomer,
   onDeleteCustomer,
+  onNewSale,
   onOpenReport,
   onRecordPayment,
+  onShareWhatsApp,
+  sharingCustomerId,
   hasTruncatedHistory,
   loadingOlderHistory,
   onLoadOlderHistory,
@@ -290,6 +303,17 @@ export function CustomersPage({
                       </div>
                     ) : (
                       <div className="flex flex-wrap items-center gap-2 pt-1">
+                        {canEdit && onNewSale && (
+                          <button
+                            type="button"
+                            onClick={() => onNewSale(c.id)}
+                            aria-label={`Nova venda para ${c.name}`}
+                            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                          >
+                            <Receipt className="w-3.5 h-3.5 shrink-0" />
+                            Venda
+                          </button>
+                        )}
                         {canEdit && item.balanceDueCents > 0 && (
                           <button
                             type="button"
@@ -299,6 +323,33 @@ export function CustomersPage({
                             <Wallet className="w-3.5 h-3.5" />
                             Abater
                           </button>
+                        )}
+                        {item.balanceDueCents > 0 && (
+                          onShareWhatsApp ? (
+                            <button
+                              type="button"
+                              onClick={() => onShareWhatsApp(c.id)}
+                              disabled={sharingCustomerId === c.id}
+                              aria-label={`Cobrar ${c.name} no WhatsApp`}
+                              title="Cobrar no WhatsApp (gerar imagem)"
+                              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-emerald-700 bg-white border border-emerald-200 hover:bg-emerald-50 rounded-lg transition-colors disabled:opacity-50"
+                            >
+                              <MessageCircle
+                                className={`w-4 h-4 ${sharingCustomerId === c.id ? 'animate-pulse text-emerald-500' : ''}`}
+                              />
+                            </button>
+                          ) : (
+                            <a
+                              href={buildQuickChargeWhatsAppUrl(item, workspaceName, workspacePixKey)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Cobrar ${c.name} no WhatsApp`}
+                              title="Cobrar no WhatsApp"
+                              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-emerald-700 bg-white border border-emerald-200 hover:bg-emerald-50 rounded-lg transition-colors"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          )
                         )}
                         <button
                           type="button"
@@ -408,6 +459,44 @@ export function CustomersPage({
                             </div>
                           ) : (
                             <div className="inline-flex items-center gap-1">
+                              {canEdit && onNewSale && (
+                                <button
+                                  type="button"
+                                  onClick={() => onNewSale(c.id)}
+                                  aria-label={`Nova venda para ${c.name}`}
+                                  title="Nova venda"
+                                  className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md"
+                                >
+                                  <Receipt className="w-4 h-4" />
+                                </button>
+                              )}
+                              {item.balanceDueCents > 0 && (
+                                onShareWhatsApp ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onShareWhatsApp(c.id)}
+                                    disabled={sharingCustomerId === c.id}
+                                    aria-label={`Cobrar ${c.name} no WhatsApp`}
+                                    title="Cobrar no WhatsApp (gerar imagem)"
+                                    className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-md disabled:opacity-50"
+                                  >
+                                    <MessageCircle
+                                      className={`w-4 h-4 ${sharingCustomerId === c.id ? 'animate-pulse text-emerald-500' : ''}`}
+                                    />
+                                  </button>
+                                ) : (
+                                  <a
+                                    href={buildQuickChargeWhatsAppUrl(item, workspaceName, workspacePixKey)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`Cobrar ${c.name} no WhatsApp`}
+                                    title="Cobrar no WhatsApp"
+                                    className="p-1.5 text-emerald-700 hover:bg-emerald-50 rounded-md"
+                                  >
+                                    <MessageCircle className="w-4 h-4" />
+                                  </a>
+                                )
+                              )}
                               {canEdit && item.balanceDueCents > 0 && (
                                 <button
                                   type="button"
