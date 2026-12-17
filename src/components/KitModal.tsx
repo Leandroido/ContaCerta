@@ -1,17 +1,10 @@
-import React from 'react';
-import { Layers, Package, Plus, Search, Trash2, X } from 'lucide-react';
+import { Layers, Package, X } from 'lucide-react';
 import { CategorySelectWithCreate } from '@/src/components/CategorySelectWithCreate';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
+import { KitComponentsSection } from '@/src/components/kits/KitComponentsSection';
+import { KitExtraIngredientsSection } from '@/src/components/kits/KitExtraIngredientsSection';
 import { useKitModalForm } from '@/src/hooks/useKitModalForm';
-import {
-  BLUEPRINT_LIMITS,
-  centsToInputString,
-  computeIngredientLineCost,
-  formatBRL,
-  getCompatibleUnits,
-  parsePositiveQuantity,
-  wouldCreateKitCycle,
-} from '@/src/utils/ledger';
+import { BLUEPRINT_LIMITS, centsToInputString, formatBRL } from '@/src/utils/ledger';
 import type {
   CustomUnit,
   CustomUnitInput,
@@ -72,10 +65,6 @@ interface KitModalProps {
     items: KitItemInput[];
     ingredientItems?: RecipeItemInput[];
   }) => Promise<string>;
-}
-
-function formatQtyText(qty: number): string {
-  return String(qty).replace('.', ',');
 }
 
 /**
@@ -253,361 +242,42 @@ function KitModalContent(props: KitModalProps) {
             </div>
           </div>
 
-          <div className="border-t border-slate-200 pt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">Produtos e kits agrupados *</h3>
-                <p className="text-xs text-slate-500">
-                  Selecione produtos individuais ou outros kits para compor este kit (kits em cascata).
-                </p>
-              </div>
-              <span className="text-xs font-mono tabular-nums text-slate-600">
-                {rows.length} {rows.length === 1 ? 'item selecionado' : 'itens selecionados'}
-              </span>
-            </div>
+          <KitComponentsSection
+            products={products}
+            kitItems={kitItems}
+            editingKit={editingKit}
+            productQuery={productQuery}
+            setProductQuery={setProductQuery}
+            availableProducts={availableProducts}
+            selectedProductIds={selectedProductIds}
+            rows={rows}
+            setRows={setRows}
+            productsById={productsById}
+            onAddComponentProduct={addComponentProduct}
+            onRemoveRow={removeRow}
+          />
 
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={productQuery}
-                onChange={(e) => setProductQuery(e.target.value)}
-                placeholder="Buscar produto ou kit para adicionar..."
-                className="w-full min-h-[42px] sm:min-h-0 pl-9 pr-3 py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-              />
-            </div>
-
-            {availableProducts.length === 0 ? (
-              <div className="p-3 text-xs text-slate-500 border border-dashed border-slate-300 rounded-lg text-center">
-                {products.filter((p) => !editingKit || p.id !== editingKit.id).length === 0
-                  ? 'Cadastre outros produtos antes de criar um kit.'
-                  : 'Nenhum produto ou kit encontrado para essa busca.'}
-              </div>
-            ) : (
-              <div className="max-h-44 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {availableProducts.map((p) => {
-                  const alreadyAdded = selectedProductIds.has(p.id);
-                  const wouldCycle =
-                    Boolean(editingKit && p.isKit && wouldCreateKitCycle(editingKit.id, p.id, kitItems));
-                  const disabled = alreadyAdded || wouldCycle;
-
-                  return (
-                    <div
-                      key={p.id}
-                      className="px-3 py-2 flex items-center justify-between gap-3 text-sm bg-white hover:bg-slate-50"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-medium text-slate-900 truncate">
-                          {p.isKit ? `[Kit] ${p.name}` : p.name}
-                        </p>
-                        <p className="text-xs text-slate-500 truncate font-mono tabular-nums">
-                          {[
-                            p.category,
-                            p.unit,
-                            p.costPriceCents !== undefined ? `Custo ${formatBRL(p.costPriceCents)}` : 'Sem custo',
-                            !p.active ? 'Inativo' : null,
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-xs font-mono tabular-nums font-medium text-slate-700">
-                          {formatBRL(p.unitPriceCents)}
-                        </span>
-                        <button
-                          type="button"
-                          disabled={disabled}
-                          onClick={() => addComponentProduct(p.id)}
-                          className={`min-h-[36px] px-2.5 inline-flex items-center gap-1 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
-                            disabled
-                              ? 'bg-slate-100 text-slate-400 cursor-default'
-                              : 'bg-slate-900 text-white hover:bg-slate-800'
-                          }`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {alreadyAdded ? 'No kit' : wouldCycle ? 'Ciclo' : 'Adicionar'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {rows.length > 0 && (
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-200">
-                {rows.map((row) => {
-                  const comp = productsById.get(row.componentProductId);
-                  const qty = parsePositiveQuantity(row.quantityText) ?? 0;
-                  const subtotalCostCents =
-                    comp && comp.costPriceCents !== undefined ? Math.round(qty * comp.costPriceCents) : null;
-
-                  return (
-                    <div key={row.key} className="p-3 grid grid-cols-12 gap-2.5 items-center">
-                      <div className="col-span-12 sm:col-span-5 min-w-0">
-                        <p className="text-sm font-medium text-slate-900 truncate">
-                          {comp?.isKit ? `[Kit] ${comp.name}` : comp?.name ?? 'Produto não encontrado'}
-                        </p>
-                        <p className="text-xs text-slate-500 font-mono tabular-nums">
-                          {comp
-                            ? comp.costPriceCents !== undefined
-                              ? `Custo ${formatBRL(comp.costPriceCents)} / ${comp.unit}`
-                              : `Sem custo (${comp.unit})`
-                            : 'Indisponível'}
-                          {comp ? ` · Venda ${formatBRL(comp.unitPriceCents)}` : ''}
-                        </p>
-                      </div>
-
-                      <div className="col-span-5 sm:col-span-3">
-                        <label className="block text-[11px] text-slate-500 mb-1">
-                          Qtd. ({comp?.unit ?? 'un'})
-                        </label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={row.quantityText}
-                          onChange={(e) =>
-                            setRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, quantityText: e.target.value } : r))
-                            )
-                          }
-                          className="w-full px-2.5 py-2 sm:py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                        />
-                      </div>
-
-                      <div className="col-span-5 sm:col-span-3 text-right">
-                        <span className="block text-[11px] text-slate-500 mb-1">Subtotal custo</span>
-                        <span className="text-sm font-mono tabular-nums font-medium text-slate-900">
-                          {subtotalCostCents !== null ? formatBRL(subtotalCostCents) : '—'}
-                        </span>
-                      </div>
-
-                      <div className="col-span-2 sm:col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => removeRow(row.key)}
-                          aria-label={`Remover ${comp?.name ?? 'produto'} do kit`}
-                          className="min-h-[44px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center text-slate-400 hover:text-red-700 rounded-lg"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          <div className="border-t border-slate-200 pt-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">Ingredientes adicionais do kit (opcional)</h3>
-                <p className="text-xs text-slate-500">
-                  Embalagens, laços ou insumos extras adicionados ao kit têm seu custo somado ao custo dos produtos.
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {onCreateIngredient && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInlineIngError(null);
-                      setShowInlineIngForm((v) => !v);
-                    }}
-                    className="min-h-[38px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg whitespace-nowrap"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    Novo ingrediente
-                  </button>
-                )}
-                <button
-                  type="button"
-                  disabled={ingredients.length === 0}
-                  onClick={() => addIngredientRow()}
-                  className="min-h-[38px] inline-flex items-center gap-1 px-2.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-40 whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Adicionar ingrediente
-                </button>
-              </div>
-            </div>
-
-            {showInlineIngForm && onCreateIngredient && (
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-900">Cadastrar novo ingrediente</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowInlineIngForm(false)}
-                    className="text-xs text-slate-500 hover:text-slate-900"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-                {inlineIngError && (
-                  <div className="p-2 text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg">
-                    {inlineIngError}
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                  <div className="sm:col-span-4">
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Nome *</label>
-                    <input
-                      type="text"
-                      maxLength={BLUEPRINT_LIMITS.INGREDIENT_NAME_MAX}
-                      value={inlineIngForm.name}
-                      onChange={(e) => setInlineIngForm((f) => ({ ...f, name: e.target.value }))}
-                      placeholder="Ex.: Caixa de Presente"
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Qtd. Ref. *</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={inlineIngForm.packageQuantityText}
-                      onChange={(e) =>
-                        setInlineIngForm((f) => ({ ...f, packageQuantityText: e.target.value }))
-                      }
-                      placeholder="1"
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Medida *</label>
-                    <UnitSelectWithCreate
-                      value={inlineIngForm.unit}
-                      onChange={(nextUnit) =>
-                        setInlineIngForm((f) => ({ ...f, unit: nextUnit as MeasureUnit }))
-                      }
-                      options={measureUnitOptions}
-                      onCreateUnit={onCreateCustomUnit}
-                      shortLabel
-                      selectClassName="flex-1 min-w-0 px-2 py-2 sm:py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                      ariaLabel="Medida do ingrediente"
-                    />
-                  </div>
-                  <div className="sm:col-span-3">
-                    <label className="block text-[11px] font-medium text-slate-600 mb-1">Valor pago (R$) *</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={inlineIngForm.packagePriceText}
-                      onChange={(e) =>
-                        setInlineIngForm((f) => ({ ...f, packagePriceText: e.target.value }))
-                      }
-                      placeholder="Ex.: 4,50"
-                      className="w-full px-2.5 py-2 sm:py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                    />
-                  </div>
-                </div>
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    disabled={savingInlineIng}
-                    onClick={() => void handleSaveInlineIngredient()}
-                    className="min-h-[40px] sm:min-h-0 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60"
-                  >
-                    {savingInlineIng ? 'Salvando...' : 'Salvar e adicionar ao kit'}
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {ingredientRows.length === 0 ? (
-              <p className="text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg px-3 py-2.5">
-                {ingredients.length === 0
-                  ? 'Nenhum ingrediente cadastrado. Use "+ Novo ingrediente" se precisar somar embalagens ou insumos ao kit.'
-                  : 'Nenhum ingrediente adicional vinculado a este kit.'}
-              </p>
-            ) : (
-              <div className="border border-slate-200 rounded-lg divide-y divide-slate-200">
-                {ingredientRows.map((row) => {
-                  const ing = ingredientsById.get(row.ingredientId);
-                  const compatibleUnits = ing ? getCompatibleUnits(ing.unit, customUnits) : [row.unit];
-                  const qty = parsePositiveQuantity(row.quantityText) ?? 0;
-                  const lineCost = ing ? computeIngredientLineCost(qty, row.unit, ing, customUnits) : null;
-
-                  return (
-                    <div key={row.key} className="p-3 grid grid-cols-12 gap-2 items-end">
-                      <div className="col-span-12 sm:col-span-5">
-                        <label className="block text-[11px] text-slate-500 mb-1">Ingrediente</label>
-                        <select
-                          value={row.ingredientId}
-                          onChange={(e) => handleChangeKitIngredient(row.key, e.target.value)}
-                          className="w-full px-2.5 py-2 sm:py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                        >
-                          {ingredients.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {item.name} ({formatBRL(item.packagePriceCents)} / {formatQtyText(item.packageQuantity)}{' '}
-                              {item.unit})
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="col-span-4 sm:col-span-2">
-                        <label className="block text-[11px] text-slate-500 mb-1">Qtd.</label>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={row.quantityText}
-                          onChange={(e) =>
-                            setIngredientRows((prev) =>
-                              prev.map((r) => (r.key === row.key ? { ...r, quantityText: e.target.value } : r))
-                            )
-                          }
-                          className="w-full px-2.5 py-2 sm:py-1.5 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                        />
-                      </div>
-
-                      <div className="col-span-4 sm:col-span-2">
-                        <label className="block text-[11px] text-slate-500 mb-1">Medida</label>
-                        <select
-                          value={row.unit}
-                          onChange={(e) =>
-                            setIngredientRows((prev) =>
-                              prev.map((r) =>
-                                r.key === row.key ? { ...r, unit: e.target.value as MeasureUnit } : r
-                              )
-                            )
-                          }
-                          className="w-full px-2 py-2 sm:py-1.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
-                        >
-                          {compatibleUnits.map((u) => (
-                            <option key={u} value={u}>
-                              {u}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div className="col-span-3 sm:col-span-2 text-right">
-                        <span className="block text-[11px] text-slate-500 mb-1">Custo linha</span>
-                        <span className="inline-block py-2 sm:py-1.5 text-xs font-mono tabular-nums font-medium text-slate-900">
-                          {lineCost?.compatible ? formatBRL(lineCost.roundedCents) : 'Incomp.'}
-                        </span>
-                      </div>
-
-                      <div className="col-span-1 flex justify-end">
-                        <button
-                          type="button"
-                          onClick={() => removeIngredientRow(row.key)}
-                          aria-label={`Remover ${ing?.name ?? 'ingrediente'} do kit`}
-                          className="min-h-[40px] min-w-[36px] flex items-center justify-center text-slate-400 hover:text-red-700 rounded-lg"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          <KitExtraIngredientsSection
+            ingredients={ingredients}
+            ingredientsById={ingredientsById}
+            customUnits={customUnits}
+            measureUnitOptions={measureUnitOptions}
+            ingredientRows={ingredientRows}
+            setIngredientRows={setIngredientRows}
+            showInlineIngForm={showInlineIngForm}
+            setShowInlineIngForm={setShowInlineIngForm}
+            inlineIngForm={inlineIngForm}
+            setInlineIngForm={setInlineIngForm}
+            inlineIngError={inlineIngError}
+            setInlineIngError={setInlineIngError}
+            savingInlineIng={savingInlineIng}
+            canCreateIngredient={Boolean(onCreateIngredient)}
+            onCreateCustomUnit={onCreateCustomUnit}
+            onAddIngredientRow={() => addIngredientRow()}
+            onRemoveIngredientRow={removeIngredientRow}
+            onChangeKitIngredient={handleChangeKitIngredient}
+            onSaveInlineIngredient={handleSaveInlineIngredient}
+          />
 
           <div className="border-t border-slate-200 pt-4 space-y-3">
             <div>

@@ -1,4 +1,9 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import {
+  createEmptyIngredientForm,
+  useIngredientCatalog,
+  type IngredientFormState,
+} from '@/src/hooks/useIngredientCatalog';
 import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
 import {
   buildDuplicateProductName,
@@ -29,6 +34,8 @@ import type {
 } from '@/src/types/ledger';
 import type { ConvertKitToProductDraft } from '@/src/components/KitModal';
 
+export type { IngredientFormState };
+
 export interface RecipeDraftRow {
   key: string;
   ingredientId: string;
@@ -50,15 +57,6 @@ export interface ProductFormState {
   showInSales: boolean;
 }
 
-export interface IngredientFormState {
-  name: string;
-  unit: MeasureUnit;
-  packageQuantityText: string;
-  packagePriceText: string;
-  recordedDate: string;
-  notes: string;
-}
-
 const EMPTY_PRODUCT_FORM: ProductFormState = {
   name: '',
   sku: '',
@@ -72,17 +70,6 @@ const EMPTY_PRODUCT_FORM: ProductFormState = {
   active: true,
   showInSales: true,
 };
-
-function createEmptyIngredientForm(todayIso: string): IngredientFormState {
-  return {
-    name: '',
-    unit: 'kg',
-    packageQuantityText: '1',
-    packagePriceText: '',
-    recordedDate: todayIso,
-    notes: '',
-  };
-}
 
 export function formatProductQtyText(qty: number): string {
   return String(qty).replace('.', ',');
@@ -167,27 +154,22 @@ export function useProductsCatalog({
   const [inlineIngError, setInlineIngError] = useState<string | null>(null);
   const [savingInlineIng, setSavingInlineIng] = useState(false);
 
-  const [ingSearch, setIngSearch] = useState('');
-  const [ingModalOpen, setIngModalOpen] = useState(false);
-  const [editingIngredient, setEditingIngredient] = useState<Ingredient | null>(null);
-  const [ingForm, setIngForm] = useState<IngredientFormState>(() => createEmptyIngredientForm(todayIso));
-  const [forceLogHistory, setForceLogHistory] = useState(true);
-  const [ingSubmitting, setIngSubmitting] = useState(false);
-  const [ingFormError, setIngFormError] = useState<string | null>(null);
-  const [confirmDeleteIngId, setConfirmDeleteIngId] = useState<string | null>(null);
-  const [ingActionError, setIngActionError] = useState<string | null>(null);
-  const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
-  const [purchaseSuccessMessage, setPurchaseSuccessMessage] = useState<string | null>(null);
+  const clearPersistedRef = useRef<() => void>(() => {});
+  const handleClearPersisted = useCallback(() => {
+    clearPersistedRef.current();
+  }, []);
 
-  const [historyIngredientId, setHistoryIngredientId] = useState<string | null>(null);
-  const [selectedHistoryEntryId, setSelectedHistoryEntryId] = useState<string | null>(null);
-  const [quickHistoryFormOpen, setQuickHistoryFormOpen] = useState(false);
-  const [quickHistoryPriceText, setQuickHistoryPriceText] = useState('');
-  const [quickHistoryQtyText, setQuickHistoryQtyText] = useState('');
-  const [quickHistoryDate, setQuickHistoryDate] = useState(todayIso);
-  const [quickHistoryNotes, setQuickHistoryNotes] = useState('');
-  const [quickHistoryError, setQuickHistoryError] = useState<string | null>(null);
-  const [savingQuickHistory, setSavingQuickHistory] = useState(false);
+  const ingCatalog = useIngredientCatalog({
+    todayIso,
+    ingredients,
+    ingredientPriceHistory,
+    recipeItems,
+    onLoadIngredientHistory,
+    onCreateIngredient,
+    onUpdateIngredient,
+    onDeleteIngredient,
+    onClearPersisted: handleClearPersisted,
+  });
 
   const persistedCatalogState = useMemo(
     () => ({
@@ -203,17 +185,17 @@ export function useProductsCatalog({
       recipeRows,
       showInlineIngForm,
       inlineIngForm,
-      ingModalOpen,
-      editingIngredient,
-      ingForm,
-      forceLogHistory,
-      purchaseModalOpen,
-      historyIngredientId,
-      quickHistoryFormOpen,
-      quickHistoryPriceText,
-      quickHistoryQtyText,
-      quickHistoryDate,
-      quickHistoryNotes,
+      ingModalOpen: ingCatalog.ingModalOpen,
+      editingIngredient: ingCatalog.editingIngredient,
+      ingForm: ingCatalog.ingForm,
+      forceLogHistory: ingCatalog.forceLogHistory,
+      purchaseModalOpen: ingCatalog.purchaseModalOpen,
+      historyIngredientId: ingCatalog.historyIngredientId,
+      quickHistoryFormOpen: ingCatalog.quickHistoryFormOpen,
+      quickHistoryPriceText: ingCatalog.quickHistoryPriceText,
+      quickHistoryQtyText: ingCatalog.quickHistoryQtyText,
+      quickHistoryDate: ingCatalog.quickHistoryDate,
+      quickHistoryNotes: ingCatalog.quickHistoryNotes,
     }),
     [
       viewTab,
@@ -228,60 +210,82 @@ export function useProductsCatalog({
       recipeRows,
       showInlineIngForm,
       inlineIngForm,
-      ingModalOpen,
-      editingIngredient,
-      ingForm,
-      forceLogHistory,
-      purchaseModalOpen,
-      historyIngredientId,
-      quickHistoryFormOpen,
-      quickHistoryPriceText,
-      quickHistoryQtyText,
-      quickHistoryDate,
-      quickHistoryNotes,
+      ingCatalog.ingModalOpen,
+      ingCatalog.editingIngredient,
+      ingCatalog.ingForm,
+      ingCatalog.forceLogHistory,
+      ingCatalog.purchaseModalOpen,
+      ingCatalog.historyIngredientId,
+      ingCatalog.quickHistoryFormOpen,
+      ingCatalog.quickHistoryPriceText,
+      ingCatalog.quickHistoryQtyText,
+      ingCatalog.quickHistoryDate,
+      ingCatalog.quickHistoryNotes,
     ]
   );
 
-  const restoreCatalogState = useCallback((saved: typeof persistedCatalogState) => {
-    if (!saved || typeof saved !== 'object') return;
-    if (saved.viewTab === 'products' || saved.viewTab === 'ingredients') setViewTab(saved.viewTab);
-    if (typeof saved.modalOpen === 'boolean') setModalOpen(saved.modalOpen);
-    if (saved.editingProduct !== undefined) setEditingProduct(saved.editingProduct);
-    if (typeof saved.duplicatingProduct === 'boolean') setDuplicatingProduct(saved.duplicatingProduct);
-    if (typeof saved.convertingFromKit === 'boolean') setConvertingFromKit(saved.convertingFromKit);
-    if (typeof saved.kitModalOpen === 'boolean') setKitModalOpen(saved.kitModalOpen);
-    if (saved.editingKit !== undefined) setEditingKit(saved.editingKit);
-    if (saved.duplicatingKit !== undefined) setDuplicatingKit(saved.duplicatingKit);
-    if (saved.form && typeof saved.form === 'object') setForm(saved.form);
-    if (Array.isArray(saved.recipeRows)) setRecipeRows(saved.recipeRows);
-    if (typeof saved.showInlineIngForm === 'boolean') setShowInlineIngForm(saved.showInlineIngForm);
-    if (saved.inlineIngForm && typeof saved.inlineIngForm === 'object') setInlineIngForm(saved.inlineIngForm);
-    if (typeof saved.ingModalOpen === 'boolean') setIngModalOpen(saved.ingModalOpen);
-    if (saved.editingIngredient !== undefined) setEditingIngredient(saved.editingIngredient);
-    if (saved.ingForm && typeof saved.ingForm === 'object') setIngForm(saved.ingForm);
-    if (typeof saved.forceLogHistory === 'boolean') setForceLogHistory(saved.forceLogHistory);
-    if (typeof saved.purchaseModalOpen === 'boolean') setPurchaseModalOpen(saved.purchaseModalOpen);
-    if (saved.historyIngredientId !== undefined) setHistoryIngredientId(saved.historyIngredientId);
-    if (typeof saved.quickHistoryFormOpen === 'boolean') setQuickHistoryFormOpen(saved.quickHistoryFormOpen);
-    if (typeof saved.quickHistoryPriceText === 'string') setQuickHistoryPriceText(saved.quickHistoryPriceText);
-    if (typeof saved.quickHistoryQtyText === 'string') setQuickHistoryQtyText(saved.quickHistoryQtyText);
-    if (typeof saved.quickHistoryDate === 'string') setQuickHistoryDate(saved.quickHistoryDate);
-    if (typeof saved.quickHistoryNotes === 'string') setQuickHistoryNotes(saved.quickHistoryNotes);
-  }, []);
+  const {
+    setIngModalOpen,
+    setEditingIngredient,
+    setIngForm,
+    setForceLogHistory,
+    setPurchaseModalOpen,
+    setHistoryIngredientId,
+    setQuickHistoryFormOpen,
+    setQuickHistoryPriceText,
+    setQuickHistoryQtyText,
+    setQuickHistoryDate,
+    setQuickHistoryNotes,
+  } = ingCatalog;
+
+  const restoreCatalogState = useCallback(
+    (saved: typeof persistedCatalogState) => {
+      if (!saved || typeof saved !== 'object') return;
+      if (saved.viewTab === 'products' || saved.viewTab === 'ingredients') setViewTab(saved.viewTab);
+      if (typeof saved.modalOpen === 'boolean') setModalOpen(saved.modalOpen);
+      if (saved.editingProduct !== undefined) setEditingProduct(saved.editingProduct);
+      if (typeof saved.duplicatingProduct === 'boolean') setDuplicatingProduct(saved.duplicatingProduct);
+      if (typeof saved.convertingFromKit === 'boolean') setConvertingFromKit(saved.convertingFromKit);
+      if (typeof saved.kitModalOpen === 'boolean') setKitModalOpen(saved.kitModalOpen);
+      if (saved.editingKit !== undefined) setEditingKit(saved.editingKit);
+      if (saved.duplicatingKit !== undefined) setDuplicatingKit(saved.duplicatingKit);
+      if (saved.form && typeof saved.form === 'object') setForm(saved.form);
+      if (Array.isArray(saved.recipeRows)) setRecipeRows(saved.recipeRows);
+      if (typeof saved.showInlineIngForm === 'boolean') setShowInlineIngForm(saved.showInlineIngForm);
+      if (saved.inlineIngForm && typeof saved.inlineIngForm === 'object') setInlineIngForm(saved.inlineIngForm);
+      if (typeof saved.ingModalOpen === 'boolean') setIngModalOpen(saved.ingModalOpen);
+      if (saved.editingIngredient !== undefined) setEditingIngredient(saved.editingIngredient);
+      if (saved.ingForm && typeof saved.ingForm === 'object') setIngForm(saved.ingForm);
+      if (typeof saved.forceLogHistory === 'boolean') setForceLogHistory(saved.forceLogHistory);
+      if (typeof saved.purchaseModalOpen === 'boolean') setPurchaseModalOpen(saved.purchaseModalOpen);
+      if (saved.historyIngredientId !== undefined) setHistoryIngredientId(saved.historyIngredientId);
+      if (typeof saved.quickHistoryFormOpen === 'boolean') setQuickHistoryFormOpen(saved.quickHistoryFormOpen);
+      if (typeof saved.quickHistoryPriceText === 'string') setQuickHistoryPriceText(saved.quickHistoryPriceText);
+      if (typeof saved.quickHistoryQtyText === 'string') setQuickHistoryQtyText(saved.quickHistoryQtyText);
+      if (typeof saved.quickHistoryDate === 'string') setQuickHistoryDate(saved.quickHistoryDate);
+      if (typeof saved.quickHistoryNotes === 'string') setQuickHistoryNotes(saved.quickHistoryNotes);
+    },
+    [
+      setIngModalOpen,
+      setEditingIngredient,
+      setIngForm,
+      setForceLogHistory,
+      setPurchaseModalOpen,
+      setHistoryIngredientId,
+      setQuickHistoryFormOpen,
+      setQuickHistoryPriceText,
+      setQuickHistoryQtyText,
+      setQuickHistoryDate,
+      setQuickHistoryNotes,
+    ]
+  );
 
   const { clearPersisted } = usePersistOnHide(
     'contacerta:catalog:products',
     persistedCatalogState,
     restoreCatalogState
   );
-
-  const ingredientsById = useMemo(() => {
-    const map = new Map<string, Ingredient>();
-    for (const ing of ingredients) {
-      map.set(ing.id, ing);
-    }
-    return map;
-  }, [ingredients]);
+  clearPersistedRef.current = clearPersisted;
 
   const recipeItemsByProductId = useMemo(() => {
     const map = new Map<string, RecipeItem[]>();
@@ -311,29 +315,6 @@ export function useProductsCatalog({
     return map;
   }, [products]);
 
-  const recipeCountByIngredientId = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    for (const r of recipeItems) {
-      const set = map.get(r.ingredientId) ?? new Set<string>();
-      set.add(r.productId);
-      map.set(r.ingredientId, set);
-    }
-    return map;
-  }, [recipeItems]);
-
-  const historyByIngredientId = useMemo(() => {
-    const map = new Map<string, IngredientPriceHistoryEntry[]>();
-    for (const h of ingredientPriceHistory) {
-      const list = map.get(h.ingredientId) ?? [];
-      list.push(h);
-      map.set(h.ingredientId, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => b.recordedDate.localeCompare(a.recordedDate) || b.createdAtMs - a.createdAtMs);
-    }
-    return map;
-  }, [ingredientPriceHistory]);
-
   const productUnitOptions = useMemo(() => mergeUnitOptions(PRODUCT_UNITS, customUnits), [customUnits]);
   const measureUnitOptions = useMemo(() => mergeUnitOptions(MEASURE_UNITS, customUnits), [customUnits]);
 
@@ -358,14 +339,6 @@ export function useProductsCatalog({
     });
   }, [products, search, statusFilter, categoryFilter]);
 
-  const filteredIngredients = useMemo(() => {
-    const q = ingSearch.trim().toLowerCase();
-    if (!q) return ingredients;
-    return ingredients.filter(
-      (ing) => ing.name.toLowerCase().includes(q) || ing.notes.toLowerCase().includes(q)
-    );
-  }, [ingredients, ingSearch]);
-
   const parsedDraftRecipeLines = useMemo(() => {
     return recipeRows.map((row) => ({
       key: row.key,
@@ -379,8 +352,13 @@ export function useProductsCatalog({
 
   const liveRecipeSummary = useMemo(() => {
     if (recipeRows.length === 0) return null;
-    return computeRecipeCostSummary(parsedDraftRecipeLines, ingredientsById, parsedYield, customUnits);
-  }, [recipeRows.length, parsedDraftRecipeLines, ingredientsById, parsedYield, customUnits]);
+    return computeRecipeCostSummary(
+      parsedDraftRecipeLines,
+      ingCatalog.ingredientsById,
+      parsedYield,
+      customUnits
+    );
+  }, [recipeRows.length, parsedDraftRecipeLines, ingCatalog.ingredientsById, parsedYield, customUnits]);
 
   const sellingPriceCentsDraft = parseBRLToCents(form.priceText);
   const manualCostCentsDraft = form.manualCostText.trim() ? parseBRLToCents(form.manualCostText) : undefined;
@@ -570,7 +548,7 @@ export function useProductsCatalog({
   }
 
   function handleChangeRecipeIngredient(key: string, nextIngredientId: string) {
-    const ing = ingredientsById.get(nextIngredientId);
+    const ing = ingCatalog.ingredientsById.get(nextIngredientId);
     setRecipeActionError(null);
     setRecipeRows((prev) =>
       prev.map((row) => {
@@ -602,7 +580,7 @@ export function useProductsCatalog({
       }
       const qty = parsePositiveQuantity(row.quantityText);
       if (qty === null) {
-        const ing = ingredientsById.get(row.ingredientId);
+        const ing = ingCatalog.ingredientsById.get(row.ingredientId);
         setRecipeActionError(`Informe uma quantidade válida para "${ing?.name ?? 'ingrediente'}" antes de concluir.`);
         return;
       }
@@ -613,7 +591,7 @@ export function useProductsCatalog({
       });
     }
 
-    const validation = validateRecipeLines(lines, ingredientsById, yieldQty, customUnits);
+    const validation = validateRecipeLines(lines, ingCatalog.ingredientsById, yieldQty, customUnits);
     if (!validation.valid) {
       setRecipeActionError(validation.errors[0]);
       return;
@@ -705,7 +683,7 @@ export function useProductsCatalog({
       }
       const qty = parsePositiveQuantity(row.quantityText);
       if (qty === null) {
-        const ing = ingredientsById.get(row.ingredientId);
+        const ing = ingCatalog.ingredientsById.get(row.ingredientId);
         setFormError(`Informe uma quantidade válida para "${ing?.name ?? 'ingrediente'}".`);
         return;
       }
@@ -782,140 +760,6 @@ export function useProductsCatalog({
     }
   }
 
-  function openCreateIngredientModal() {
-    setEditingIngredient(null);
-    setIngForm(createEmptyIngredientForm(todayIso));
-    setForceLogHistory(false);
-    setIngFormError(null);
-    setIngModalOpen(true);
-  }
-
-  function openEditIngredientModal(ing: Ingredient) {
-    setEditingIngredient(ing);
-    setIngForm({
-      name: ing.name,
-      unit: ing.unit,
-      packageQuantityText: formatProductQtyText(ing.packageQuantity),
-      packagePriceText: centsToInputString(ing.packagePriceCents),
-      recordedDate: todayIso,
-      notes: ing.notes,
-    });
-    setForceLogHistory(true);
-    setIngFormError(null);
-    setIngModalOpen(true);
-  }
-
-  async function handleIngredientSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setIngFormError(null);
-
-    const qty = parsePositiveQuantity(ingForm.packageQuantityText);
-    if (qty === null) {
-      setIngFormError('Informe uma quantidade de referência válida (maior que zero).');
-      return;
-    }
-    const priceCents = parseBRLToCents(ingForm.packagePriceText);
-    if (priceCents === null) {
-      setIngFormError('Informe um preço válido (ex.: 24,50).');
-      return;
-    }
-
-    const payload: IngredientInput = {
-      name: ingForm.name,
-      unit: ingForm.unit,
-      packageQuantity: qty,
-      packagePriceCents: priceCents,
-      notes: ingForm.notes,
-      recordedDate: ingForm.recordedDate || todayIso,
-    };
-
-    setIngSubmitting(true);
-    try {
-      if (editingIngredient) {
-        await onUpdateIngredient(editingIngredient.id, payload, { forceLogHistory });
-      } else {
-        await onCreateIngredient(payload);
-      }
-      clearPersisted();
-      setIngModalOpen(false);
-    } catch (err) {
-      setIngFormError(err instanceof Error ? err.message : 'Erro ao salvar ingrediente.');
-    } finally {
-      setIngSubmitting(false);
-    }
-  }
-
-  async function handleDeleteIngredient(ingredientId: string) {
-    setIngActionError(null);
-    try {
-      await onDeleteIngredient(ingredientId);
-    } catch (err) {
-      setIngActionError(err instanceof Error ? err.message : 'Erro ao excluir ingrediente.');
-    } finally {
-      setConfirmDeleteIngId(null);
-    }
-  }
-
-  function openHistoryModal(ing: Ingredient) {
-    setHistoryIngredientId(ing.id);
-    setSelectedHistoryEntryId(null);
-    setQuickHistoryFormOpen(false);
-    setQuickHistoryPriceText(centsToInputString(ing.packagePriceCents));
-    setQuickHistoryQtyText(formatProductQtyText(ing.packageQuantity));
-    setQuickHistoryDate(todayIso);
-    setQuickHistoryNotes('');
-    setQuickHistoryError(null);
-    if (onLoadIngredientHistory) {
-      void onLoadIngredientHistory(ing.id);
-    }
-  }
-
-  const historyIngredient = historyIngredientId ? ingredientsById.get(historyIngredientId) ?? null : null;
-  const historyEntries = historyIngredientId ? historyByIngredientId.get(historyIngredientId) ?? [] : [];
-
-  async function handleSaveQuickHistory(e: React.FormEvent) {
-    e.preventDefault();
-    if (!historyIngredient) return;
-    setQuickHistoryError(null);
-
-    const qty = parsePositiveQuantity(quickHistoryQtyText);
-    if (qty === null) {
-      setQuickHistoryError('Informe uma quantidade válida (maior que zero).');
-      return;
-    }
-    const priceCents = parseBRLToCents(quickHistoryPriceText);
-    if (priceCents === null) {
-      setQuickHistoryError('Informe um valor válido (ex.: 22,00).');
-      return;
-    }
-
-    setSavingQuickHistory(true);
-    try {
-      await onUpdateIngredient(
-        historyIngredient.id,
-        {
-          name: historyIngredient.name,
-          unit: historyIngredient.unit,
-          packageQuantity: qty,
-          packagePriceCents: priceCents,
-          notes: quickHistoryNotes.trim() || historyIngredient.notes,
-          recordedDate: quickHistoryDate || todayIso,
-        },
-        { forceLogHistory: true }
-      );
-      clearPersisted();
-      setQuickHistoryFormOpen(false);
-      setQuickHistoryNotes('');
-    } catch (err) {
-      setQuickHistoryError(err instanceof Error ? err.message : 'Erro ao registrar preço.');
-    } finally {
-      setSavingQuickHistory(false);
-    }
-  }
-
-  const ingPreviewQty = parsePositiveQuantity(ingForm.packageQuantityText);
-  const ingPreviewPrice = parseBRLToCents(ingForm.packagePriceText);
-
   return {
     viewTab,
     setViewTab,
@@ -954,60 +798,16 @@ export function useProductsCatalog({
     inlineIngError,
     setInlineIngError,
     savingInlineIng,
-    ingSearch,
-    setIngSearch,
-    ingModalOpen,
-    setIngModalOpen,
-    editingIngredient,
-    ingForm,
-    setIngForm,
-    forceLogHistory,
-    setForceLogHistory,
-    ingSubmitting,
-    ingFormError,
-    confirmDeleteIngId,
-    setConfirmDeleteIngId,
-    ingActionError,
-    setIngActionError,
-    purchaseModalOpen,
-    setPurchaseModalOpen,
-    purchaseSuccessMessage,
-    setPurchaseSuccessMessage,
-    historyIngredientId,
-    setHistoryIngredientId,
-    historyIngredient,
-    historyEntries,
-    selectedHistoryEntryId,
-    setSelectedHistoryEntryId,
-    quickHistoryFormOpen,
-    setQuickHistoryFormOpen,
-    quickHistoryPriceText,
-    setQuickHistoryPriceText,
-    quickHistoryQtyText,
-    setQuickHistoryQtyText,
-    quickHistoryDate,
-    setQuickHistoryDate,
-    quickHistoryNotes,
-    setQuickHistoryNotes,
-    quickHistoryError,
-    setQuickHistoryError,
-    savingQuickHistory,
-    ingredientsById,
     recipeItemsByProductId,
     kitItemsByKitId,
     productsById,
-    recipeCountByIngredientId,
-    historyByIngredientId,
     productUnitOptions,
     measureUnitOptions,
     categoryOptions,
     filteredProducts,
-    filteredIngredients,
     liveRecipeSummary,
     sellingPriceCentsDraft,
     effectiveDraftCostCents,
-    ingPreviewQty,
-    ingPreviewPrice,
     openCreateProductModal,
     openCreateKitModal,
     openEditProductModal,
@@ -1023,11 +823,6 @@ export function useProductsCatalog({
     handleDeleteProduct,
     handleToggleActive,
     handleToggleShowInSales,
-    openCreateIngredientModal,
-    openEditIngredientModal,
-    handleIngredientSubmit,
-    handleDeleteIngredient,
-    openHistoryModal,
-    handleSaveQuickHistory,
+    ...ingCatalog,
   };
 }

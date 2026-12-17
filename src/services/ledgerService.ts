@@ -541,6 +541,35 @@ export async function fetchIngredientPriceHistoryEntries(
   }
 }
 
+async function loadOlderCollectionPage<T extends { id: string }>(
+  basePath: string,
+  name: LedgerCollectionKey,
+  map: Map<string, T>,
+  mapper: (d: QueryDocumentSnapshot<DocumentData>) => T,
+  emit: () => void,
+  cursorsMap: Map<string, QueryDocumentSnapshot<DocumentData>>
+): Promise<void> {
+  const cursor = cursorsMap.get(name);
+  if (!cursor) return;
+
+  const nextQuery: Query<DocumentData> = query(
+    collection(db, basePath, name),
+    orderBy(documentId()),
+    startAfter(cursor),
+    limit(FIRESTORE_PAGE_SIZE)
+  );
+  const nextSnap: QuerySnapshot<DocumentData> = await getDocs(nextQuery);
+  const mapped = nextSnap.docs.map(mapper);
+  upsertCollectionItems(map, mapped);
+  emit();
+
+  if (nextSnap.docs.length < FIRESTORE_PAGE_SIZE) {
+    cursorsMap.delete(name);
+  } else {
+    cursorsMap.set(name, nextSnap.docs[nextSnap.docs.length - 1]);
+  }
+}
+
 export async function loadOlderPagedHistory(
   workspaceId: string,
   maps: LedgerMaps,
@@ -548,38 +577,10 @@ export async function loadOlderPagedHistory(
   cursorsMap: Map<string, QueryDocumentSnapshot<DocumentData>>
 ): Promise<boolean> {
   const basePath = `workspaces/${workspaceId}`;
-  const collectionsToFetch: Array<{
-    name: LedgerCollectionKey;
-    map: Map<string, any>;
-    mapper: (d: QueryDocumentSnapshot<DocumentData>) => any;
-    emit: () => void;
-  }> = [
-    { name: 'sales', map: maps.sales, mapper: mapSaleDoc, emit: emitters.sales },
-    { name: 'saleItems', map: maps.saleItems, mapper: mapSaleItemDoc, emit: emitters.saleItems },
-    { name: 'payments', map: maps.payments, mapper: mapPaymentDoc, emit: emitters.payments },
-  ];
 
-  for (const col of collectionsToFetch) {
-    const cursor = cursorsMap.get(col.name);
-    if (!cursor) continue;
-
-    const nextQuery: Query<DocumentData> = query(
-      collection(db, basePath, col.name),
-      orderBy(documentId()),
-      startAfter(cursor),
-      limit(FIRESTORE_PAGE_SIZE)
-    );
-    const nextSnap: QuerySnapshot<DocumentData> = await getDocs(nextQuery);
-    const mapped = nextSnap.docs.map(col.mapper);
-    upsertCollectionItems(col.map, mapped);
-    col.emit();
-
-    if (nextSnap.docs.length < FIRESTORE_PAGE_SIZE) {
-      cursorsMap.delete(col.name);
-    } else {
-      cursorsMap.set(col.name, nextSnap.docs[nextSnap.docs.length - 1]);
-    }
-  }
+  await loadOlderCollectionPage(basePath, 'sales', maps.sales, mapSaleDoc, emitters.sales, cursorsMap);
+  await loadOlderCollectionPage(basePath, 'saleItems', maps.saleItems, mapSaleItemDoc, emitters.saleItems, cursorsMap);
+  await loadOlderCollectionPage(basePath, 'payments', maps.payments, mapPaymentDoc, emitters.payments, cursorsMap);
 
   return cursorsMap.size > 0;
 }

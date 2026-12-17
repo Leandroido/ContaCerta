@@ -107,8 +107,20 @@ Antes de finalizar qualquer tarefa de código:
 
 1. **Ler antes de editar:** Inspecionar os arquivos-alvo para preservar contratos, estilo e regras existentes.
 2. **Alterações cirúrgicas:** Modificar apenas o necessário sem refatorar código saudável não relacionado à demanda.
-3. **Validação obrigatória:**
-   - `npm run lint` (`tsc --noEmit`)
-   - `npm run test:run` (execução completa do Vitest)
-   - `npm run build` (garantir bundle de produção válido)
-4. **Comunicação de código:** Quando exibir trechos de código na resposta, indicar o caminho completo do arquivo antes do bloco (ex.: `// src/hooks/usePersistOnHide.ts`).
+3. **Nunca travar com dev server:** Agentes de terminal não devem iniciar processos contínuos (`npm run dev`, `npx vite` ou watchers).
+4. **Validação obrigatória:**
+   - Atalho único: `npm run check` (executa `lint`, `lint:rules`, `test:run`, `check:secrets` e `build` em sequência), ou individualmente:
+     - `npm run lint` (`tsc --noEmit` em modo `strict`)
+     - `npm run lint:rules` (`eslint firestore.rules`)
+     - `npm run test:run` (execução única da suíte Vitest)
+     - `npm run check:secrets` (auditoria de `.gitignore` e segredos)
+     - `npm run build` (bundle de produção)
+5. **Comunicação de código:** Quando exibir trechos de código na resposta, indicar o caminho completo do arquivo antes do bloco (ex.: `// src/hooks/usePersistOnHide.ts`).
+
+---
+
+## Eficiência e Economia de Contexto
+
+- Leia apenas os arquivos diretamente relacionados à tarefa; não varra o projeto inteiro sem necessidade.
+- Nunca leia `package-lock.json`, `node_modules/` ou arquivos gerados em `dist/`.
+- Ao alterar um arquivo existente, mostre/edite apenas o trecho necessário em vez de reescrever arquivos longos sem mudança.
