@@ -69,6 +69,7 @@ export function useWorkspace() {
   const [missingCloudLogoWsId, setMissingCloudLogoWsId] = useState<string | null>(null);
   const migratedLogoWorkspacesRef = useRef<Set<string>>(new Set());
   const deletingWorkspaceIdsRef = useRef<Set<string>>(new Set());
+  const readyUidRef = useRef<string | null>(null);
 
   const isMaster = useMemo(
     () =>
@@ -83,7 +84,8 @@ export function useWorkspace() {
   );
 
   useEffect(() => {
-    if (!authReady || !uid || !user) {
+    if (!authReady || !uid) {
+      readyUidRef.current = null;
       setMembershipsLoaded(false);
       setAllWorkspacesLoaded(false);
       setInvitesLoaded(false);
@@ -100,7 +102,7 @@ export function useWorkspace() {
       setListenerError(null);
       setMissingCloudLogoWsId(null);
     }
-  }, [authReady, uid, user]);
+  }, [authReady, uid]);
 
   useEffect(() => {
     if (!authReady || !uid || !userEmailLower) {
@@ -153,7 +155,9 @@ export function useWorkspace() {
       return;
     }
     let cancelled = false;
-    setAllWorkspacesLoaded(false);
+    if (readyUidRef.current !== uid) {
+      setAllWorkspacesLoaded(false);
+    }
     const unsub = subscribeAllWorkspaces(
       (list) => {
         if (cancelled) return;
@@ -178,7 +182,9 @@ export function useWorkspace() {
       return;
     }
     let cancelled = false;
-    setInvitesLoaded(false);
+    if (readyUidRef.current !== uid) {
+      setInvitesLoaded(false);
+    }
     const unsub = subscribePendingInvites(
       userEmailLower,
       (list) => {
@@ -196,7 +202,11 @@ export function useWorkspace() {
     };
   }, [authReady, uid, userEmailLower]);
 
-  const ready = Boolean(authReady && uid && user && membershipsLoaded && allWorkspacesLoaded && invitesLoaded);
+  const rawReady = Boolean(authReady && uid && user && membershipsLoaded && allWorkspacesLoaded && invitesLoaded);
+  if (rawReady && uid) {
+    readyUidRef.current = uid;
+  }
+  const ready = Boolean(authReady && uid && user && (rawReady || readyUidRef.current === uid));
 
   const availableWorkspaces: UserMembership[] = useMemo(() => {
     if (!isMaster || allWorkspaces.length === 0) {

@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { BuildUpdateBanner } from '@/src/components/BuildUpdateBanner';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 import { WORKSPACE_ROLE_LABELS } from '@/src/utils/ledger';
@@ -309,6 +310,7 @@ export function AppShell({
       </nav>
 
       <OfflineBanner />
+      <BuildUpdateBanner />
     </div>
   );
 }

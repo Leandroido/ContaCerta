@@ -386,6 +386,13 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       !loadedFlags.saleItems ||
       !loadedFlags.payments);
 
+  const overviewLoading =
+    Boolean(uid && workspaceId) &&
+    (!loadedFlags.customers ||
+      !loadedFlags.sales ||
+      !loadedFlags.saleItems ||
+      !loadedFlags.payments);
+
   const syncingHistory = manualSyncing || tailSyncCount > 0;
   const hasLargeHistory =
     products.length >= FIRESTORE_PAGE_SIZE ||
@@ -505,6 +512,7 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   return {
     loading,
+    overviewLoading,
     syncingHistory,
     hasLargeHistory,
     refreshFullHistory,

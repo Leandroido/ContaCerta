@@ -1,5 +1,7 @@
 /**
- * Gerenciador de atualização automática baseada em build publicada (`/build-meta.json`).
+ * Gerenciador de atualização segura baseada em build publicada (`/build-meta.json`).
+ * Nunca força recarregamento automático da página durante o uso para evitar perda
+ * de dados em formulários; apenas notifica a interface quando há nova versão.
  */
 import { registerSW } from 'virtual:pwa-register';
 import { getAppBuildId } from '@/src/services/errorLogService';
@@ -14,6 +16,41 @@ const VISIBILITY_THROTTLE_MS = 15 * 1000;
 const SW_ACTIVATION_TIMEOUT_MS = 3500;
 
 let updaterInitialized = false;
+let pendingBuildIdState: string | null = null;
+let applyUpdateHandler: (() => Promise<void>) | null = null;
+const updateListeners = new Set<(buildId: string | null) => void>();
+
+function notifyPendingUpdateListeners(): void {
+  for (const listener of updateListeners) {
+    try {
+      listener(pendingBuildIdState);
+    } catch {
+      // Ignora erro de listener isolado
+    }
+  }
+}
+
+export function getPendingBuildUpdate(): string | null {
+  return pendingBuildIdState;
+}
+
+export function subscribePendingBuildUpdate(listener: (buildId: string | null) => void): () => void {
+  updateListeners.add(listener);
+  return () => {
+    updateListeners.delete(listener);
+  };
+}
+
+export function dismissPendingBuildUpdate(): void {
+  pendingBuildIdState = null;
+  notifyPendingUpdateListeners();
+}
+
+export async function applyPendingBuildUpdate(): Promise<void> {
+  if (applyUpdateHandler) {
+    await applyUpdateHandler();
+  }
+}
 
 async function fetchRemoteBuildId(): Promise<string | null> {
   if (typeof fetch === 'undefined') return null;
@@ -90,12 +127,28 @@ async function clearStalePrecache(): Promise<void> {
   }
 }
 
+async function unregisterAllServiceWorkersInDev(): Promise<void> {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+  try {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((reg) => reg.unregister().catch(() => false)));
+    await clearStalePrecache();
+  } catch {
+    // Ignora falhas ao limpar Service Workers antigos em desenvolvimento
+  }
+}
+
 export function initAppBuildUpdater(): void {
   if (typeof window === 'undefined' || updaterInitialized) return;
   updaterInitialized = true;
 
   const currentBuildId = getAppBuildId();
   const isDev = Boolean(import.meta.env.DEV) || currentBuildId === 'dev';
+
+  if (isDev) {
+    void unregisterAllServiceWorkersInDev();
+    return;
+  }
 
   let swRegistration: ServiceWorkerRegistration | undefined;
   let updating = false;
@@ -110,7 +163,7 @@ export function initAppBuildUpdater(): void {
   }
 
   async function applyNewBuildUpdate(remoteBuildId: string): Promise<void> {
-    if (isDev || updating) return;
+    if (updating) return;
     updating = true;
     approvedBuildReload = true;
 
@@ -169,8 +222,13 @@ export function initAppBuildUpdater(): void {
     reloadWindowOnce();
   }
 
+  applyUpdateHandler = async () => {
+    const targetId = pendingBuildIdState ?? (await fetchRemoteBuildId()) ?? `manual_${Date.now()}`;
+    await applyNewBuildUpdate(targetId);
+  };
+
   async function checkForNewBuild(force = false): Promise<void> {
-    if (isDev || updating) return;
+    if (updating) return;
     const now = Date.now();
     if (!force && now - lastCheckAt < VISIBILITY_THROTTLE_MS) return;
     lastCheckAt = now;
@@ -192,7 +250,10 @@ export function initAppBuildUpdater(): void {
       }) &&
       remoteBuildId
     ) {
-      await applyNewBuildUpdate(remoteBuildId);
+      if (pendingBuildIdState !== remoteBuildId) {
+        pendingBuildIdState = remoteBuildId;
+        notifyPendingUpdateListeners();
+      }
     }
   }
 
@@ -200,12 +261,9 @@ export function initAppBuildUpdater(): void {
     immediate: true,
     onRegisteredSW(_swUrl, registration) {
       swRegistration = registration;
-      if (!isDev) {
-        void checkForNewBuild(true);
-      }
+      void checkForNewBuild(true);
     },
     onNeedRefresh() {
-      if (isDev) return;
       void checkForNewBuild(true);
     },
     onNeedReload() {
@@ -215,22 +273,20 @@ export function initAppBuildUpdater(): void {
     },
   });
 
-  if (!isDev) {
-    void checkForNewBuild(true);
+  void checkForNewBuild(true);
 
-    window.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') {
-        void checkForNewBuild(false);
-      }
-    });
-    window.addEventListener('focus', () => {
+  window.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
       void checkForNewBuild(false);
-    });
-    window.addEventListener('online', () => {
-      void checkForNewBuild(true);
-    });
-    window.setInterval(() => {
-      void checkForNewBuild(true);
-    }, BUILD_CHECK_INTERVAL_MS);
-  }
+    }
+  });
+  window.addEventListener('focus', () => {
+    void checkForNewBuild(false);
+  });
+  window.addEventListener('online', () => {
+    void checkForNewBuild(true);
+  });
+  window.setInterval(() => {
+    void checkForNewBuild(true);
+  }, BUILD_CHECK_INTERVAL_MS);
 }

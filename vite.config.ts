@@ -92,9 +92,7 @@ export default defineConfig(({ command, mode }) => {
                 ],
               },
               devOptions: {
-                enabled: true,
-                type: 'module',
-                suppressWarnings: true,
+                enabled: false,
               },
             }),
           ]
@@ -141,6 +139,26 @@ export default defineConfig(({ command, mode }) => {
         '@': path.resolve(typeof import.meta.dirname !== 'undefined' ? import.meta.dirname : process.cwd(), '.'),
       },
     },
+    build: {
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('firebase')) {
+                return 'vendor-firebase';
+              }
+              if (id.includes('lucide-react')) {
+                return 'vendor-icons';
+              }
+              if (id.includes('react') || id.includes('react-dom')) {
+                return 'vendor-react';
+              }
+            }
+          },
+        },
+      },
+    },
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
@@ -151,7 +169,12 @@ export default defineConfig(({ command, mode }) => {
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
       hmr: process.env.DISABLE_HMR !== 'true',
       // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
+      watch:
+        process.env.DISABLE_HMR === 'true'
+          ? null
+          : {
+              ignored: ['**/dist/**', '**/dev-dist/**'],
+            },
     },
   };
 });
