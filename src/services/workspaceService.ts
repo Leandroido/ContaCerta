@@ -643,6 +643,15 @@ export async function clearCloudErrorLogsRecords(workspaceId: string): Promise<v
   }
 }
 
+/** Converte um e-mail normalizado em um ID de documento determinístico compatível com as regras do Firestore. */
+export function emailToPlatformAdminDocId(email: string): string {
+  return email
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, BLUEPRINT_LIMITS.ID_MAX);
+}
+
 export async function createPlatformAdminRecord(
   uid: string,
   input: PlatformAdminInput,
@@ -650,7 +659,8 @@ export async function createPlatformAdminRecord(
 ): Promise<void> {
   const check = validatePlatformAdminInput(input, platformAdmins);
   if (!check.valid) throw new Error(check.errors[0]);
-  const ref = doc(collection(db, 'platformAdmins'));
+  const docId = emailToPlatformAdminDocId(check.sanitized.email);
+  const ref = doc(db, 'platformAdmins', docId);
   try {
     await setDoc(ref, {
       ownerId: uid,
@@ -667,11 +677,29 @@ export async function createPlatformAdminRecord(
 export async function updatePlatformAdminRecord(
   adminId: string,
   input: PlatformAdminInput,
-  platformAdmins: PlatformAdmin[]
+  platformAdmins: PlatformAdmin[],
+  ownerUid?: string
 ): Promise<void> {
   const check = validatePlatformAdminInput(input, platformAdmins, adminId);
   if (!check.valid) throw new Error(check.errors[0]);
+  const nextDocId = emailToPlatformAdminDocId(check.sanitized.email);
   try {
+    if (adminId !== nextDocId) {
+      const existingOwnerId =
+        ownerUid || platformAdmins.find((admin) => admin.id === adminId)?.ownerId || '';
+      const batch = writeBatch(db);
+      batch.set(doc(db, 'platformAdmins', nextDocId), {
+        ownerId: existingOwnerId,
+        email: check.sanitized.email,
+        label: check.sanitized.label,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      batch.delete(doc(db, 'platformAdmins', adminId));
+      await batch.commit();
+      return;
+    }
+
     await updateDoc(doc(db, 'platformAdmins', adminId), {
       email: check.sanitized.email,
       label: check.sanitized.label,

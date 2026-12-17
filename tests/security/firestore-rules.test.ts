@@ -58,6 +58,8 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
   it('configura usuário Master e restringe escrita em dados da empresa a admin/operator', () => {
     expect(rulesContent).toMatch(/request\.auth != null && request\.auth\.token\.email_verified == true/);
     expect(rulesContent).toMatch(/function isMaster\(\)/);
+    expect(rulesContent).toMatch(/function isBaseMaster\(\)/);
+    expect(rulesContent).toMatch(/isPlatformAdminDoc\(\)/);
     expect(rulesContent).toMatch(/authEmailLower\(\) == 'leandrocarvalhojulio@gmail\.com'/);
     expect(rulesContent).toMatch(/function canWriteWorkspace\(workspaceId\)/);
     expect(rulesContent).toMatch(/\.data\.role in \['admin', 'operator'\]/);

@@ -1,5 +1,6 @@
 import { Check, Copy, Download, MessageCircle, Pencil, Printer, Wallet } from 'lucide-react';
 import { DebtShareModal } from '@/src/components/DebtShareModal';
+import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { useDebtReportShare } from '@/src/hooks/useDebtReportShare';
 import { getCompanyInitials } from '@/src/services/logoService';
 import { formatBRL, formatDateBR, getTodayISODate } from '@/src/utils/ledger';
@@ -26,6 +27,9 @@ interface DebtReportPageProps {
   onSelectCustomer: (customerId: string) => void;
   onRecordPayment: (customerId: string) => void;
   onEditSale: (saleId: string) => void;
+  hasTruncatedHistory?: boolean;
+  loadingOlderHistory?: boolean;
+  onLoadOlderHistory?: () => Promise<void>;
 }
 
 /**
@@ -46,6 +50,9 @@ export function DebtReportPage({
   onSelectCustomer,
   onRecordPayment,
   onEditSale,
+  hasTruncatedHistory,
+  loadingOlderHistory,
+  onLoadOlderHistory,
 }: DebtReportPageProps) {
   const {
     debtorBalances,
@@ -156,6 +163,13 @@ export function DebtReportPage({
           {actionFeedback.text}
         </div>
       )}
+
+      <TruncatedHistoryBanner
+        hasTruncatedHistory={hasTruncatedHistory}
+        loadingOlderHistory={loadingOlderHistory}
+        onLoadOlderHistory={onLoadOlderHistory}
+        className="no-print"
+      />
 
       {/* Customer Picker (hidden on print) */}
       {debtorBalances.length > 0 && (

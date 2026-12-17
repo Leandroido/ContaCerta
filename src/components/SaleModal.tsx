@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, Check, PackagePlus, Plus, Search, Trash2, UserPlus, X } from 'lucide-react';
+import { FormModalShell } from '@/src/components/FormModalShell';
 import { SaleInlineCustomerForm } from '@/src/components/SaleInlineCustomerForm';
 import { SaleInlineProductForm } from '@/src/components/SaleInlineProductForm';
 import { useSaleModalForm } from '@/src/hooks/useSaleModalForm';
@@ -160,37 +161,29 @@ function SaleModalContent(props: SaleModalProps) {
   } = useSaleModalForm(props);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
-      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl w-full max-w-2xl p-4 sm:p-6 space-y-4 sm:space-y-5 max-h-[92dvh] overflow-y-auto pb-safe">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              {isEditing ? (
-                'Editar Venda para Pagamento Futuro'
-              ) : (
-                <>
-                  <span className="md:hidden">Nova Venda</span>
-                  <span className="hidden md:inline">Nova Venda para Pagamento Futuro</span>
-                </>
-              )}
-            </h2>
-            <p className={`${isEditing ? '' : 'hidden md:block '}text-xs text-slate-500 mt-0.5`}>
-              {isEditing
-                ? 'Atualize cliente, datas, itens vendidos ou observações desta venda.'
-                : isCashSale
-                  ? 'A venda será registrada e o pagamento será baixado automaticamente na mesma data.'
-                  : 'Os itens selecionados serão somados ao saldo devedor do cliente.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Fechar janela"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center -mr-2 -mt-1 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <FormModalShell
+      title={
+        isEditing ? (
+          'Editar Venda para Pagamento Futuro'
+        ) : (
+          <>
+            <span className="md:hidden">Nova Venda</span>
+            <span className="hidden md:inline">Nova Venda para Pagamento Futuro</span>
+          </>
+        )
+      }
+      subtitle={
+        isEditing
+          ? 'Atualize cliente, datas, itens vendidos ou observações desta venda.'
+          : isCashSale
+            ? 'A venda será registrada e o pagamento será baixado automaticamente na mesma data.'
+            : 'Os itens selecionados serão somados ao saldo devedor do cliente.'
+      }
+      subtitleClassName={`${isEditing ? '' : 'hidden md:block '}text-xs text-slate-500 mt-0.5`}
+      maxWidthClassName="max-w-2xl"
+      bodyClassName="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 sm:space-y-5 pb-safe"
+      onCancel={handleClose}
+    >
 
         <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
           {error && (
@@ -715,13 +708,6 @@ function SaleModalContent(props: SaleModalProps) {
                   </button>
                 )
               )}
-              <button
-                type="button"
-                onClick={handleClose}
-                className="min-h-[44px] px-3.5 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                Cancelar
-              </button>
               {!isEditing && (
                 <button
                   type="button"
@@ -748,7 +734,6 @@ function SaleModalContent(props: SaleModalProps) {
             </div>
           </div>
         </form>
-      </div>
-    </div>
+    </FormModalShell>
   );
 }

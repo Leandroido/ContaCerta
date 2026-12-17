@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { CustomerFormModal } from '@/src/components/CustomerFormModal';
+import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { useCustomerForm } from '@/src/hooks/useCustomerForm';
 import { formatBRL } from '@/src/utils/ledger';
 import type { CustomerBalanceSummary, CustomerInput } from '@/src/types/ledger';
@@ -24,6 +25,9 @@ interface CustomersPageProps {
   onDeleteCustomer: (customerId: string) => Promise<void>;
   onOpenReport: (customerId: string) => void;
   onRecordPayment: (customerId: string) => void;
+  hasTruncatedHistory?: boolean;
+  loadingOlderHistory?: boolean;
+  onLoadOlderHistory?: () => Promise<void>;
 }
 
 /**
@@ -38,6 +42,9 @@ export function CustomersPage({
   onDeleteCustomer,
   onOpenReport,
   onRecordPayment,
+  hasTruncatedHistory,
+  loadingOlderHistory,
+  onLoadOlderHistory,
 }: CustomersPageProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'owing' | 'overdue' | 'settled'>('all');
@@ -145,6 +152,12 @@ export function CustomersPage({
           </button>
         </div>
       )}
+
+      <TruncatedHistoryBanner
+        hasTruncatedHistory={hasTruncatedHistory}
+        loadingOlderHistory={loadingOlderHistory}
+        onLoadOlderHistory={onLoadOlderHistory}
+      />
 
       {/* Search & Filters */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">

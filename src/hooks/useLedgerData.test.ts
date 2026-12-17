@@ -39,6 +39,7 @@ interface SubscribeArgs {
 
 const ledgerMocks = {
   subscribeWorkspaceCollections: vi.fn<(args: SubscribeArgs) => () => void>(),
+  subscribeProductionCatalogCollections: vi.fn<(args: SubscribeArgs) => () => void>(),
   fetchAllLedgerMaps: vi.fn(),
   fetchIngredientPriceHistoryEntries: vi.fn(),
   loadOlderPagedHistory: vi.fn(),
@@ -61,6 +62,8 @@ vi.mock('@/src/services/ledgerService', async () => {
     ...actual,
     createEmptyLedgerMaps: () => makeEmptyMaps(),
     subscribeWorkspaceCollections: (args: SubscribeArgs) => ledgerMocks.subscribeWorkspaceCollections(args),
+    subscribeProductionCatalogCollections: (args: SubscribeArgs) =>
+      ledgerMocks.subscribeProductionCatalogCollections(args),
     fetchAllLedgerMaps: (...args: unknown[]) => ledgerMocks.fetchAllLedgerMaps(...args),
     fetchIngredientPriceHistoryEntries: (...args: unknown[]) =>
       ledgerMocks.fetchIngredientPriceHistoryEntries(...args),
@@ -343,5 +346,43 @@ describe('useLedgerData', () => {
     expect(ledgerMocks.loadOlderPagedHistory).toHaveBeenCalledTimes(1);
     expect(result.current.hasTruncatedHistory).toBe(false);
     expect(result.current.loadingOlderHistory).toBe(false);
+  });
+
+  it('adia assinatura de ingredientes, receitas e kits quando includeProductionCatalogs inicia como false', async () => {
+    const coreCollections: LedgerCollectionKey[] = [
+      'products',
+      'categories',
+      'customUnits',
+      'paymentMethods',
+      'customers',
+      'sales',
+      'saleItems',
+      'payments',
+    ];
+    const productionCollections: LedgerCollectionKey[] = ['ingredients', 'recipeItems', 'kitItems'];
+
+    ledgerMocks.subscribeWorkspaceCollections.mockImplementation((args) => {
+      coreCollections.forEach((key) => args.onCollectionLoaded(key));
+      return vi.fn();
+    });
+    ledgerMocks.subscribeProductionCatalogCollections.mockImplementation((args) => {
+      productionCollections.forEach((key) => args.onCollectionLoaded(key));
+      return vi.fn();
+    });
+
+    const { result, rerender } = renderHook(
+      ({ includeProductionCatalogs }: { includeProductionCatalogs: boolean }) =>
+        useLedgerData('ws_1', 'admin', { includeProductionCatalogs }),
+      { initialProps: { includeProductionCatalogs: false } }
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(ledgerMocks.subscribeProductionCatalogCollections).not.toHaveBeenCalled();
+    expect(ledgerMocks.syncWorkspaceKitCosts).not.toHaveBeenCalled();
+
+    rerender({ includeProductionCatalogs: true });
+
+    await waitFor(() => expect(ledgerMocks.subscribeProductionCatalogCollections).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(ledgerMocks.syncWorkspaceKitCosts).toHaveBeenCalledTimes(1));
   });
 });

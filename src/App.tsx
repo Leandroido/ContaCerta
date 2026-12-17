@@ -43,11 +43,28 @@ function PageSkeleton() {
 function AuthenticatedWorkspace() {
   const { authReady, user, hasGmailAccess, authorizeGmailSend, clearGmailAccess, signOutUser } = useAuth();
   const workspace = useWorkspace();
-  const ledger = useLedgerData(workspace.activeWorkspaceId, workspace.activeRole);
 
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
   const [reportCustomerId, setReportCustomerId] = useState<string>('');
+  const [productionCatalogsWorkspaceId, setProductionCatalogsWorkspaceId] = useState<string | null>(null);
   const autoRedirectedEmptyMasterRef = useRef(false);
+
+  const needsProductionCatalogs = activeSection === 'products' || activeSection === 'settings';
+  const productionCatalogsEnabled =
+    needsProductionCatalogs ||
+    (Boolean(workspace.activeWorkspaceId) && productionCatalogsWorkspaceId === workspace.activeWorkspaceId);
+
+  useEffect(() => {
+    if (needsProductionCatalogs && workspace.activeWorkspaceId) {
+      setProductionCatalogsWorkspaceId((prev) =>
+        prev === workspace.activeWorkspaceId ? prev : workspace.activeWorkspaceId
+      );
+    }
+  }, [needsProductionCatalogs, workspace.activeWorkspaceId]);
+
+  const ledger = useLedgerData(workspace.activeWorkspaceId, workspace.activeRole, {
+    includeProductionCatalogs: productionCatalogsEnabled,
+  });
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -202,9 +219,14 @@ function AuthenticatedWorkspace() {
             <OverviewPage
               loading={ledger.overviewLoading}
               canEdit={canEditActiveWorkspace}
+              workspaceName={workspace.activeWorkspace?.name ?? 'ContaCerta'}
+              workspacePixKey={workspace.activeWorkspace?.pixKey ?? ''}
               balances={ledger.customerBalances}
               pendingInvites={workspace.pendingInvites}
               hasAnyData={hasAnyData}
+              hasTruncatedHistory={ledger.hasTruncatedHistory}
+              loadingOlderHistory={ledger.loadingOlderHistory}
+              onLoadOlderHistory={ledger.loadOlderHistory}
               onNavigate={navigateToSection}
               onOpenReport={openReportForCustomer}
               onNewSale={(customerId) => setSaleModalState({ open: true, customerId })}
@@ -255,6 +277,9 @@ function AuthenticatedWorkspace() {
                 onDeleteCustomer={ledger.deleteCustomer}
                 onOpenReport={openReportForCustomer}
                 onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
+                hasTruncatedHistory={ledger.hasTruncatedHistory}
+                loadingOlderHistory={ledger.loadingOlderHistory}
+                onLoadOlderHistory={ledger.loadOlderHistory}
               />
             </Suspense>
           )}
@@ -301,6 +326,9 @@ function AuthenticatedWorkspace() {
                 onSelectCustomer={setReportCustomerId}
                 onRecordPayment={(customerId) => setPaymentModalState({ open: true, customerId })}
                 onEditSale={(saleId) => setSaleModalState({ open: true, saleId })}
+                hasTruncatedHistory={ledger.hasTruncatedHistory}
+                loadingOlderHistory={ledger.loadingOlderHistory}
+                onLoadOlderHistory={ledger.loadOlderHistory}
               />
             </Suspense>
           )}

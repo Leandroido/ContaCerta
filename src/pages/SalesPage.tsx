@@ -1,12 +1,12 @@
 import {
   FileSpreadsheet,
-  History,
   Plus,
   Search,
   Wallet,
   X,
 } from 'lucide-react';
 import { SalesAnalyticsCharts } from '@/src/components/SalesAnalyticsCharts';
+import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { SalesItemsTab } from '@/src/components/sales/SalesItemsTab';
 import { SalesListTab } from '@/src/components/sales/SalesListTab';
 import { SalesPaymentsTab } from '@/src/components/sales/SalesPaymentsTab';
@@ -146,22 +146,11 @@ export function SalesPage({
         </div>
       )}
 
-      {hasTruncatedHistory && onLoadOlderHistory && (
-        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
-          <div className="flex items-center gap-2 text-amber-900 font-medium">
-            <History className="w-4 h-4 text-amber-700 shrink-0" />
-            <span>Há registros mais antigos de vendas e recebimentos que ainda não foram carregados na memória.</span>
-          </div>
-          <button
-            type="button"
-            disabled={loadingOlderHistory}
-            onClick={() => void onLoadOlderHistory()}
-            className="min-h-[38px] px-3.5 py-1.5 font-medium text-amber-900 bg-amber-100 hover:bg-amber-200 rounded-lg transition-colors whitespace-nowrap disabled:opacity-60 self-start sm:self-auto"
-          >
-            {loadingOlderHistory ? 'Carregando...' : 'Carregar registros antigos'}
-          </button>
-        </div>
-      )}
+      <TruncatedHistoryBanner
+        hasTruncatedHistory={hasTruncatedHistory}
+        loadingOlderHistory={loadingOlderHistory}
+        onLoadOlderHistory={onLoadOlderHistory}
+      />
 
       {/* Customer Scope Selector + Balance Strip */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-5">

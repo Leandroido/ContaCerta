@@ -45,6 +45,7 @@ import {
   saveProductWithKitRecord,
   saveProductWithRecipeRecord,
   seedSampleDataRecords,
+  subscribeProductionCatalogCollections,
   subscribeWorkspaceCollections,
   syncWorkspaceKitCosts,
   toggleProductActiveRecord,
@@ -92,14 +93,24 @@ import type { ParsedWorkspaceBackup } from '@/src/utils/databaseRestore';
 import type { IngredientPurchaseInput } from '@/src/utils/ingredientAnalytics';
 import { canEditWorkspaceData, computeCustomerBalances, getTodayISODate } from '@/src/utils/ledger';
 
+export interface UseLedgerDataOptions {
+  /** Define se `ingredients`, `recipeItems` e `kitItems` devem ser assinados imediatamente (padrão: `true`). */
+  includeProductionCatalogs?: boolean;
+}
+
 /**
  * Hook central de dados financeiros e operacionais da empresa ativa.
  * Gerencia estado React, assinaturas via `ledgerService` e cálculos derivados.
  */
-export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceRole) {
+export function useLedgerData(
+  workspaceId: string | null,
+  activeRole: WorkspaceRole,
+  options?: UseLedgerDataOptions
+) {
   const { authReady, user } = useAuth();
   const uid = user?.uid ?? null;
   const canEdit = canEditWorkspaceData(activeRole);
+  const includeProductionCatalogs = options?.includeProductionCatalogs ?? true;
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
@@ -140,6 +151,9 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
 
   const epochRef = useRef(0);
   const autoSyncedEpochRef = useRef<number>(-1);
+  const productionCatalogsSubscribedEpochRef = useRef<number>(-1);
+  const includeProductionCatalogsRef = useRef<boolean>(includeProductionCatalogs);
+  includeProductionCatalogsRef.current = includeProductionCatalogs;
   const inFlightProductCreationsRef = useRef<Map<string, Promise<string>>>(new Map());
   const mapsRef = useRef<LedgerMaps>(createEmptyLedgerMaps());
 
@@ -266,7 +280,40 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       return;
     }
 
+    const initialIncludeProduction = includeProductionCatalogsRef.current;
+    productionCatalogsSubscribedEpochRef.current = initialIncludeProduction ? currentEpoch : -1;
+
     return subscribeWorkspaceCollections({
+      workspaceId,
+      maps: mapsRef.current,
+      emitters,
+      cursorsMap: collectionCursorsRef.current,
+      includeProductionCatalogs: initialIncludeProduction,
+      isStale: () => currentEpoch !== epochRef.current,
+      onCollectionLoaded: (key) => {
+        setLoadedFlags((prev) => ({ ...prev, [key]: true }));
+      },
+      onTailSyncDelta: (delta) => {
+        setTailSyncCount((c) => Math.max(0, c + delta));
+      },
+      onTruncatedHistory: (truncated) => {
+        setHasTruncatedHistory(truncated);
+      },
+      onError: (err) => {
+        setListenerError(err);
+      },
+    });
+  }, [authReady, uid, workspaceId, emitters]);
+
+  useEffect(() => {
+    if (!authReady || !uid || !workspaceId) return;
+    if (!includeProductionCatalogs) return;
+
+    const currentEpoch = epochRef.current;
+    if (productionCatalogsSubscribedEpochRef.current === currentEpoch) return;
+    productionCatalogsSubscribedEpochRef.current = currentEpoch;
+
+    return subscribeProductionCatalogCollections({
       workspaceId,
       maps: mapsRef.current,
       emitters,
@@ -285,7 +332,7 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
         setListenerError(err);
       },
     });
-  }, [authReady, uid, workspaceId, emitters]);
+  }, [authReady, uid, workspaceId, includeProductionCatalogs, emitters]);
 
   const refreshFullHistory = useCallback(async (): Promise<void> => {
     if (!authReady || !uid || !workspaceId) return;
@@ -377,14 +424,13 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
       !loadedFlags.categories ||
       !loadedFlags.customUnits ||
       !loadedFlags.paymentMethods ||
-      !loadedFlags.ingredients ||
       !loadedFlags.ingredientPriceHistory ||
-      !loadedFlags.recipeItems ||
-      !loadedFlags.kitItems ||
       !loadedFlags.customers ||
       !loadedFlags.sales ||
       !loadedFlags.saleItems ||
-      !loadedFlags.payments);
+      !loadedFlags.payments ||
+      (includeProductionCatalogs &&
+        (!loadedFlags.ingredients || !loadedFlags.recipeItems || !loadedFlags.kitItems)));
 
   const overviewLoading =
     Boolean(uid && workspaceId) &&
@@ -416,7 +462,7 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   );
 
   useEffect(() => {
-    if (!canEdit || !workspaceId || loading) return;
+    if (!canEdit || !workspaceId || !includeProductionCatalogs || loading) return;
     if (autoSyncedEpochRef.current === epochRef.current) return;
     autoSyncedEpochRef.current = epochRef.current;
 
@@ -426,6 +472,7 @@ export function useLedgerData(workspaceId: string | null, activeRole: WorkspaceR
   }, [
     canEdit,
     workspaceId,
+    includeProductionCatalogs,
     loading,
     loadedFlags.products,
     loadedFlags.kitItems,

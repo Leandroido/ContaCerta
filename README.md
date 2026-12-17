@@ -29,7 +29,7 @@ Variáveis de ambiente esperadas no `.env` (sem incluir chaves reais no reposit�
 - `src/components`: Componentes visuais reutilizáveis, modais de formulário, gráficos e seções de interface sem chamadas diretas ao banco.
 - `src/pages`: Páginas principais conectadas aos hooks de negócio e responsáveis pela composição visual de cada rota/seção.
 - `src/hooks`: Hooks customizados que concentram estado complexo, sincronização em tempo real, filtros e regras de validação da interface.
-- `src/services`: Camada de integração externa responsável por Firebase Auth, Firestore, envio via Gmail API, exportações e log de erros.
+- `src/services`: Camada de integração externa responsável por Firebase Auth, Firestore (incluindo os módulos especializados em `src/services/ledger/`), envio via Gmail API, exportações e log de erros.
 - `src/types`: Contratos, interfaces e tipos TypeScript compartilhados entre camadas para entidades do livro-razão e multiempresa.
 - `src/utils`: Funções puras de domínio (cálculo FIFO, conversão de unidades, custos de receitas/kits, analytics, backup/restauração e validadores).
 
@@ -46,5 +46,5 @@ Variáveis de ambiente esperadas no `.env` (sem incluir chaves reais no reposit�
 - **Custo congelado nas vendas:** O custo unitário (`unitCostCents`) é copiado para `saleItems` no momento da venda; alterações posteriores em ingredientes ou receitas não alteram o lucro histórico já registrado.
 - **Baixa em FIFO e vendas à vista:** O saldo em atraso em `computeCustomerBalances` quita primeiro as vendas mais antigas por vencimento; vendas à vista criam simultaneamente a venda e o pagamento correspondente.
 - **Conversão de unidades e ciclos:** `customUnits` aceita equivalências encadeadas (ex.: `1 cx = 2 dz = 24 un`) e bloqueia referências circulares tanto em unidades quanto em kits de produtos.
-- **Paginação sob demanda (> 500 registros):** Vendas, itens vendidos, pagamentos e histórico de preços carregam os registros mais recentes primeiro e exibem carregamento sob demanda para períodos antigos.
-- **Segurança e regras do Firestore:** `firestore.rules` exige e-mail verificado (`email_verified == true`), valida campos permitidos via `hasOnly` e restringe criação/exclusão de empresas à conta Master ou administradores cadastrados em `platformAdmins`.
+- **Paginação sob demanda e alertas (> 500 registros):** Vendas, itens vendidos e pagamentos carregam os registros iniciais primeiro e exibem o alerta de carregamento sob demanda (`TruncatedHistoryBanner`) na Visão Geral, Clientes, Vendas, Relatório e Configurações; coleções de produção (`ingredients`, `recipeItems` e `kitItems`) são assinadas sob demanda ao abrir Produtos ou Configurações.
+- **Segurança e regras do Firestore:** `firestore.rules` exige e-mail verificado (`email_verified == true`), valida campos permitidos via `hasOnly` e reconhece como Master tanto a conta raiz quanto administradores cadastrados em `/platformAdmins/{docId}` com ID determinístico derivado do e-mail (restringindo alterações em `platformAdmins` à conta Master raiz).

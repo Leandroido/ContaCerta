@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { FormModalShell } from '@/src/components/FormModalShell';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
 import type { IngredientFormState } from '@/src/hooks/useProductsCatalog';
 import { BLUEPRINT_LIMITS, formatIngredientNormalizedCost } from '@/src/utils/ledger';
@@ -44,21 +44,11 @@ export function IngredientFormModal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
-      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl w-full max-w-lg p-5 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto pb-safe">
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-slate-900">
-            {editingIngredient ? 'Editar Ingrediente / Atualizar Preço' : 'Novo Ingrediente'}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar janela"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <FormModalShell
+      title={editingIngredient ? 'Editar Ingrediente / Atualizar Preço' : 'Novo Ingrediente'}
+      maxWidthClassName="max-w-lg"
+      onCancel={onClose}
+    >
 
         {ingFormError && (
           <div className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg">{ingFormError}</div>
@@ -164,14 +154,7 @@ export function IngredientFormModal({
             </div>
           )}
 
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-            >
-              Cancelar
-            </button>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 pt-2">
             <button
               type="submit"
               disabled={ingSubmitting}
@@ -181,7 +164,6 @@ export function IngredientFormModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </FormModalShell>
   );
 }

@@ -1,5 +1,6 @@
-import { Layers, Package, X } from 'lucide-react';
+import { Layers, Package } from 'lucide-react';
 import { CategorySelectWithCreate } from '@/src/components/CategorySelectWithCreate';
+import { FormModalShell } from '@/src/components/FormModalShell';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
 import { KitComponentsSection } from '@/src/components/kits/KitComponentsSection';
 import { KitExtraIngredientsSection } from '@/src/components/kits/KitExtraIngredientsSection';
@@ -143,35 +144,29 @@ function KitModalContent(props: KitModalProps) {
   } = useKitModalForm(props);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-slate-900/50">
-      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl w-full max-w-2xl p-5 sm:p-6 space-y-5 max-h-[92dvh] overflow-y-auto pb-safe">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
-              <Layers className="w-5 h-5 text-slate-700" />
-              {isConvertingProduct
-                ? 'Converter Produto em Kit'
-                : editingKit
-                  ? 'Editar Kit de Produtos'
-                  : isDuplicatingKit
-                    ? 'Duplicar Kit de Produtos'
-                    : 'Novo Kit de Produtos'}
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {isConvertingProduct
-                ? 'Selecione os produtos ou kits que formarão este kit e mantenha ou ajuste eventuais ingredientes adicionais.'
-                : 'Agrupe produtos ou outros kits, adicione ingredientes extras opcionais e calcule o custo somando ou pela média.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={handleClose}
-            aria-label="Fechar janela"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 shrink-0"
-          >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
+    <FormModalShell
+      title={
+        <span className="flex items-center gap-2">
+          <Layers className="w-5 h-5 text-slate-700 shrink-0" />
+          <span>
+            {isConvertingProduct
+              ? 'Converter Produto em Kit'
+              : editingKit
+                ? 'Editar Kit de Produtos'
+                : isDuplicatingKit
+                  ? 'Duplicar Kit de Produtos'
+                  : 'Novo Kit de Produtos'}
+          </span>
+        </span>
+      }
+      subtitle={
+        isConvertingProduct
+          ? 'Selecione os produtos ou kits que formarão este kit e mantenha ou ajuste eventuais ingredientes adicionais.'
+          : 'Agrupe produtos ou outros kits, adicione ingredientes extras opcionais e calcule o custo somando ou pela média.'
+      }
+      maxWidthClassName="max-w-2xl"
+      onCancel={handleClose}
+    >
 
         {formError && (
           <div className="p-3 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg">{formError}</div>
@@ -448,14 +443,7 @@ function KitModalContent(props: KitModalProps) {
               )}
             </div>
 
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={handleClose}
-                className="min-h-[44px] sm:min-h-0 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-              >
-                Cancelar
-              </button>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3">
               <button
                 type="submit"
                 disabled={submitting}
@@ -472,7 +460,6 @@ function KitModalContent(props: KitModalProps) {
             </div>
           </div>
         </form>
-      </div>
-    </div>
+    </FormModalShell>
   );
 }

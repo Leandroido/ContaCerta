@@ -524,7 +524,7 @@ export function useWorkspace() {
     if (!uid || !isBaseMaster) {
       throw new Error('Apenas o usuário Master principal pode editar administradores Master no banco.');
     }
-    await updatePlatformAdminRecord(adminId, input, platformAdmins);
+    await updatePlatformAdminRecord(adminId, input, platformAdmins, uid);
   }
 
   async function deletePlatformAdmin(adminId: string): Promise<void> {

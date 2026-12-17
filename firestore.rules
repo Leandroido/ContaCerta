@@ -28,8 +28,23 @@ service cloud.firestore {
       return request.auth.token.email is string ? request.auth.token.email.lower() : '';
     }
 
-    function isMaster() {
+    function isBaseMaster() {
       return isSignedIn() && authEmailLower() == 'leandrocarvalhojulio@gmail.com';
+    }
+
+    function platformAdminDocId() {
+      return authEmailLower().replace('[^a-zA-Z0-9_\\-]', '_');
+    }
+
+    function isPlatformAdminDoc() {
+      return authEmailLower().size() >= 3 &&
+        authEmailLower().size() <= 128 &&
+        exists(/databases/$(database)/documents/platformAdmins/$(platformAdminDocId())) &&
+        get(/databases/$(database)/documents/platformAdmins/$(platformAdminDocId())).data.email == authEmailLower();
+    }
+
+    function isMaster() {
+      return isBaseMaster() || (isSignedIn() && isPlatformAdminDoc());
     }
 
     function isOwner(ownerId) {
@@ -768,30 +783,30 @@ service cloud.firestore {
       }
     }
 
-    // Platform Admins (managed by Master)
+    // Platform Admins (managed by primary Master)
     match /platformAdmins/{adminId} {
       allow get: if isSignedIn() && isValidId(adminId) && (
-        isMaster() || existing().email == authEmailLower()
+        isBaseMaster() || existing().email == authEmailLower()
       );
       allow list: if isSignedIn() && (
-        isMaster() || existing().email == authEmailLower()
+        isBaseMaster() || existing().email == authEmailLower()
       );
       allow create: if isSignedIn() &&
-        isMaster() &&
+        isBaseMaster() &&
         isValidId(adminId) &&
         isValidPlatformAdmin(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isSignedIn() &&
-        isMaster() &&
+        isBaseMaster() &&
         isValidId(adminId) &&
         isValidPlatformAdmin(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'label', 'updatedAt']);
-      allow delete: if isSignedIn() && isMaster() && isValidId(adminId);
+      allow delete: if isSignedIn() && isBaseMaster() && isValidId(adminId);
     }
 
     // Workspace Invites (by verified email)

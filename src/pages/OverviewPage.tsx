@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Database,
   FileSpreadsheet,
+  MessageCircle,
   Plus,
   Search,
   UserPlus,
@@ -12,20 +13,30 @@ import {
 } from 'lucide-react';
 import type { AppSection } from '@/src/components/AppShell';
 import { CustomerFormModal } from '@/src/components/CustomerFormModal';
+import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { useCustomerForm } from '@/src/hooks/useCustomerForm';
 import {
   filterCustomerBalancesByName,
   formatBRL,
+  formatDateBR,
   WORKSPACE_ROLE_LABELS,
 } from '@/src/utils/ledger';
+import { buildWhatsAppShareUrl, formatPhoneForWhatsApp } from '@/src/utils/whatsapp';
 import type { CustomerBalanceSummary, CustomerInput, WorkspaceInvite } from '@/src/types/ledger';
+
+type OverviewQuickFilter = 'open' | 'overdue';
 
 interface OverviewPageProps {
   loading: boolean;
   canEdit: boolean;
+  workspaceName?: string;
+  workspacePixKey?: string;
   balances: CustomerBalanceSummary[];
   pendingInvites: WorkspaceInvite[];
   hasAnyData: boolean;
+  hasTruncatedHistory?: boolean;
+  loadingOlderHistory?: boolean;
+  onLoadOlderHistory?: () => Promise<void>;
   onNavigate: (section: AppSection) => void;
   onOpenReport: (customerId: string) => void;
   onNewSale: (customerId?: string) => void;
@@ -37,14 +48,19 @@ interface OverviewPageProps {
 
 /**
  * Página de Visão Geral (Resumo Financeiro) da empresa ativa.
- * Apresenta total a receber, inadimplência, clientes com saldo pendente e convites recebidos.
+ * Apresenta total a receber, inadimplência, clientes com saldo pendente, filtros rápidos de cobrança e convites recebidos.
  */
 export function OverviewPage({
   loading,
   canEdit,
+  workspaceName = 'ContaCerta',
+  workspacePixKey = '',
   balances,
   pendingInvites,
   hasAnyData,
+  hasTruncatedHistory,
+  loadingOlderHistory,
+  onLoadOlderHistory,
   onNavigate,
   onOpenReport,
   onNewSale,
@@ -55,6 +71,7 @@ export function OverviewPage({
 }: OverviewPageProps) {
   const [seeding, setSeeding] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [quickFilter, setQuickFilter] = useState<OverviewQuickFilter>('open');
   const [actionError, setActionError] = useState<string | null>(null);
 
   const customerModal = useCustomerForm({
@@ -74,12 +91,37 @@ export function OverviewPage({
     [balances]
   );
 
+  const overdueCustomers = useMemo(
+    () => openBalanceCustomers.filter((b) => b.status === 'em_atraso'),
+    [openBalanceCustomers]
+  );
+
   const displayedCustomers = useMemo(() => {
-    if (!isSearching) {
-      return openBalanceCustomers;
+    if (isSearching) {
+      return filterCustomerBalancesByName(balances, trimmedSearch);
     }
-    return filterCustomerBalancesByName(balances, trimmedSearch);
-  }, [isSearching, openBalanceCustomers, balances, trimmedSearch]);
+    if (quickFilter === 'overdue') {
+      return overdueCustomers;
+    }
+    return openBalanceCustomers;
+  }, [isSearching, quickFilter, openBalanceCustomers, overdueCustomers, balances, trimmedSearch]);
+
+  function buildQuickChargeUrl(item: CustomerBalanceSummary): string {
+    const companyLabel = workspaceName.trim() || 'ContaCerta';
+    const amountText = formatBRL(Math.max(0, item.balanceDueCents));
+    let message = `Olá, ${item.customer.name}! Aqui é da ${companyLabel}. `;
+    if (item.status === 'em_atraso') {
+      message += `Identificamos saldo em aberto de ${amountText} (sendo ${formatBRL(item.overdueCents)} em atraso).`;
+    } else if (item.nextDueDate) {
+      message += `Lembrando do saldo em aberto de ${amountText}, com vencimento em ${formatDateBR(item.nextDueDate)}.`;
+    } else {
+      message += `Lembrando do saldo em aberto de ${amountText}.`;
+    }
+    if (workspacePixKey.trim()) {
+      message += `\nChave Pix para pagamento: ${workspacePixKey.trim()}`;
+    }
+    return buildWhatsAppShareUrl(formatPhoneForWhatsApp(item.customer.phone), message);
+  }
 
   async function handleSeed() {
     setActionError(null);
@@ -171,6 +213,12 @@ export function OverviewPage({
         </div>
       )}
 
+      <TruncatedHistoryBanner
+        hasTruncatedHistory={hasTruncatedHistory}
+        loadingOlderHistory={loadingOlderHistory}
+        onLoadOlderHistory={onLoadOlderHistory}
+      />
+
       {/* Compact 2-column KPI Strip */}
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-white border border-slate-200 rounded-xl px-3.5 py-3 sm:px-4 sm:py-3.5">
@@ -227,7 +275,7 @@ export function OverviewPage({
 
       {/* Customers Overview */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-slate-200 space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
@@ -248,6 +296,32 @@ export function OverviewPage({
               </button>
             )}
           </div>
+
+          {!loading && !isSearching && openBalanceCustomers.length > 0 && (
+            <div
+              role="group"
+              aria-label="Filtros rápidos de cobrança"
+              className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto"
+            >
+              {(
+                [
+                  { id: 'open', label: `Em aberto (${openBalanceCustomers.length})` },
+                  { id: 'overdue', label: `Em atraso (${overdueCustomers.length})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setQuickFilter(tab.id)}
+                  className={`flex-1 sm:flex-none min-h-[38px] sm:min-h-0 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    quickFilter === tab.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {loading ? (
@@ -280,6 +354,22 @@ export function OverviewPage({
                   </button>
                 </div>
               )}
+            </div>
+          ) : quickFilter !== 'open' ? (
+            <div className="py-10 px-6 text-center space-y-2">
+              <p className="text-sm font-medium text-slate-900">Nenhum cliente em atraso</p>
+              <p className="text-xs text-slate-500">
+                Alterne para “Em aberto” para visualizar todos os clientes com saldo pendente.
+              </p>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => setQuickFilter('open')}
+                  className="inline-flex items-center gap-2 px-3.5 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg"
+                >
+                  Ver todos em aberto
+                </button>
+              </div>
             </div>
           ) : (
             <div className="py-10 px-6 text-center space-y-2">
@@ -331,6 +421,18 @@ export function OverviewPage({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    {item.balanceDueCents > 0 && (
+                      <a
+                        href={buildQuickChargeUrl(item)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Cobrar ${item.customer.name} no WhatsApp`}
+                        title="Cobrar no WhatsApp"
+                        className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center text-emerald-700 bg-white border border-emerald-200 hover:bg-emerald-50 rounded-lg transition-colors"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </a>
+                    )}
                     {canEdit && item.balanceDueCents > 0 && (
                       <button
                         type="button"
@@ -389,6 +491,18 @@ export function OverviewPage({
                       </td>
                       <td className="py-2.5 px-5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {item.balanceDueCents > 0 && (
+                            <a
+                              href={buildQuickChargeUrl(item)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Cobrar ${item.customer.name} no WhatsApp`}
+                              title="Cobrar no WhatsApp"
+                              className="p-2 text-emerald-700 hover:bg-emerald-50 rounded-lg transition-colors"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          )}
                           {canEdit && item.balanceDueCents > 0 && (
                             <button
                               type="button"
