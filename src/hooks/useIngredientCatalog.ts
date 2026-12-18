@@ -1,37 +1,18 @@
 import React, { useMemo, useState } from 'react';
+import { useIngredientQuickHistory } from '@/src/hooks/useIngredientQuickHistory';
+import { parseBRLToCents, parsePositiveQuantity } from '@/src/utils/ledger';
 import {
-  centsToInputString,
-  getTodayISODate,
-  parseBRLToCents,
-  parsePositiveQuantity,
-} from '@/src/utils/ledger';
-import type {
-  Ingredient,
-  IngredientInput,
-  IngredientPriceHistoryEntry,
-  MeasureUnit,
-  RecipeItem,
-} from '@/src/types/ledger';
+  buildIngredientFormFromItem,
+  buildRecipeCountByIngredientId,
+  createEmptyIngredientForm,
+  filterIngredientsByQuery,
+  groupHistoryByIngredientId,
+  parseIngredientFormPayload,
+  type IngredientFormState,
+} from '@/src/utils/ingredients/ingredientCatalogHelpers';
+import type { Ingredient, IngredientInput, IngredientPriceHistoryEntry, RecipeItem } from '@/src/types/ledger';
 
-export interface IngredientFormState {
-  name: string;
-  unit: MeasureUnit;
-  packageQuantityText: string;
-  packagePriceText: string;
-  recordedDate: string;
-  notes: string;
-}
-
-export function createEmptyIngredientForm(todayIso: string): IngredientFormState {
-  return {
-    name: '',
-    unit: 'kg',
-    packageQuantityText: '1',
-    packagePriceText: '',
-    recordedDate: todayIso,
-    notes: '',
-  };
-}
+export { createEmptyIngredientForm, type IngredientFormState } from '@/src/utils/ingredients/ingredientCatalogHelpers';
 
 interface UseIngredientCatalogOptions {
   todayIso: string;
@@ -40,11 +21,7 @@ interface UseIngredientCatalogOptions {
   recipeItems: RecipeItem[];
   onLoadIngredientHistory?: (ingredientId: string) => Promise<void>;
   onCreateIngredient: (input: IngredientInput) => Promise<string>;
-  onUpdateIngredient: (
-    ingredientId: string,
-    input: IngredientInput,
-    options?: { forceLogHistory?: boolean }
-  ) => Promise<void>;
+  onUpdateIngredient: (ingredientId: string, input: IngredientInput, options?: { forceLogHistory?: boolean }) => Promise<void>;
   onDeleteIngredient: (ingredientId: string) => Promise<void>;
   onClearPersisted: () => void;
 }
@@ -53,15 +30,8 @@ interface UseIngredientCatalogOptions {
  * Gerencia estado de busca, cadastro, compra e histórico de preços de ingredientes.
  */
 export function useIngredientCatalog({
-  todayIso,
-  ingredients,
-  ingredientPriceHistory,
-  recipeItems,
-  onLoadIngredientHistory,
-  onCreateIngredient,
-  onUpdateIngredient,
-  onDeleteIngredient,
-  onClearPersisted,
+  todayIso, ingredients, ingredientPriceHistory, recipeItems,
+  onLoadIngredientHistory, onCreateIngredient, onUpdateIngredient, onDeleteIngredient, onClearPersisted,
 }: UseIngredientCatalogOptions) {
   const [ingSearch, setIngSearch] = useState('');
   const [ingModalOpen, setIngModalOpen] = useState(false);
@@ -75,54 +45,15 @@ export function useIngredientCatalog({
   const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
   const [purchaseSuccessMessage, setPurchaseSuccessMessage] = useState<string | null>(null);
 
-  const [historyIngredientId, setHistoryIngredientId] = useState<string | null>(null);
-  const [selectedHistoryEntryId, setSelectedHistoryEntryId] = useState<string | null>(null);
-  const [quickHistoryFormOpen, setQuickHistoryFormOpen] = useState(false);
-  const [quickHistoryPriceText, setQuickHistoryPriceText] = useState('');
-  const [quickHistoryQtyText, setQuickHistoryQtyText] = useState('');
-  const [quickHistoryDate, setQuickHistoryDate] = useState(todayIso || getTodayISODate());
-  const [quickHistoryNotes, setQuickHistoryNotes] = useState('');
-  const [quickHistoryError, setQuickHistoryError] = useState<string | null>(null);
-  const [savingQuickHistory, setSavingQuickHistory] = useState(false);
+  const ingredientsById = useMemo(() => new Map(ingredients.map((ing) => [ing.id, ing])), [ingredients]);
+  const recipeCountByIngredientId = useMemo(() => buildRecipeCountByIngredientId(recipeItems), [recipeItems]);
+  const historyByIngredientId = useMemo(() => groupHistoryByIngredientId(ingredientPriceHistory), [ingredientPriceHistory]);
+  const filteredIngredients = useMemo(() => filterIngredientsByQuery(ingredients, ingSearch), [ingredients, ingSearch]);
 
-  const ingredientsById = useMemo(() => {
-    const map = new Map<string, Ingredient>();
-    for (const ing of ingredients) {
-      map.set(ing.id, ing);
-    }
-    return map;
-  }, [ingredients]);
-
-  const recipeCountByIngredientId = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    for (const r of recipeItems) {
-      const set = map.get(r.ingredientId) ?? new Set<string>();
-      set.add(r.productId);
-      map.set(r.ingredientId, set);
-    }
-    return map;
-  }, [recipeItems]);
-
-  const historyByIngredientId = useMemo(() => {
-    const map = new Map<string, IngredientPriceHistoryEntry[]>();
-    for (const h of ingredientPriceHistory) {
-      const list = map.get(h.ingredientId) ?? [];
-      list.push(h);
-      map.set(h.ingredientId, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => b.recordedDate.localeCompare(a.recordedDate) || b.createdAtMs - a.createdAtMs);
-    }
-    return map;
-  }, [ingredientPriceHistory]);
-
-  const filteredIngredients = useMemo(() => {
-    const q = ingSearch.trim().toLowerCase();
-    if (!q) return ingredients;
-    return ingredients.filter(
-      (ing) => ing.name.toLowerCase().includes(q) || ing.notes.toLowerCase().includes(q)
-    );
-  }, [ingredients, ingSearch]);
+  const history = useIngredientQuickHistory({
+    todayIso, ingredientsById, historyByIngredientId,
+    onLoadIngredientHistory, onUpdateIngredient, onClearPersisted,
+  });
 
   function openCreateIngredientModal() {
     setEditingIngredient(null);
@@ -134,14 +65,7 @@ export function useIngredientCatalog({
 
   function openEditIngredientModal(ing: Ingredient) {
     setEditingIngredient(ing);
-    setIngForm({
-      name: ing.name,
-      unit: ing.unit,
-      packageQuantityText: String(ing.packageQuantity).replace('.', ','),
-      packagePriceText: centsToInputString(ing.packagePriceCents),
-      recordedDate: todayIso,
-      notes: ing.notes,
-    });
+    setIngForm(buildIngredientFormFromItem(ing, todayIso));
     setForceLogHistory(true);
     setIngFormError(null);
     setIngModalOpen(true);
@@ -150,34 +74,13 @@ export function useIngredientCatalog({
   async function handleIngredientSubmit(e: React.FormEvent) {
     e.preventDefault();
     setIngFormError(null);
-
-    const qty = parsePositiveQuantity(ingForm.packageQuantityText);
-    if (qty === null) {
-      setIngFormError('Informe uma quantidade de referência válida (maior que zero).');
-      return;
-    }
-    const priceCents = parseBRLToCents(ingForm.packagePriceText);
-    if (priceCents === null) {
-      setIngFormError('Informe um preço válido (ex.: 24,50).');
-      return;
-    }
-
-    const payload: IngredientInput = {
-      name: ingForm.name,
-      unit: ingForm.unit,
-      packageQuantity: qty,
-      packagePriceCents: priceCents,
-      notes: ingForm.notes,
-      recordedDate: ingForm.recordedDate || todayIso,
-    };
+    const parsed = parseIngredientFormPayload(ingForm, todayIso);
+    if ('error' in parsed) { setIngFormError(parsed.error); return; }
 
     setIngSubmitting(true);
     try {
-      if (editingIngredient) {
-        await onUpdateIngredient(editingIngredient.id, payload, { forceLogHistory });
-      } else {
-        await onCreateIngredient(payload);
-      }
+      if (editingIngredient) await onUpdateIngredient(editingIngredient.id, parsed.payload, { forceLogHistory });
+      else await onCreateIngredient(parsed.payload);
       onClearPersisted();
       setIngModalOpen(false);
     } catch (err) {
@@ -189,126 +92,21 @@ export function useIngredientCatalog({
 
   async function handleDeleteIngredient(ingredientId: string) {
     setIngActionError(null);
-    try {
-      await onDeleteIngredient(ingredientId);
-    } catch (err) {
-      setIngActionError(err instanceof Error ? err.message : 'Erro ao excluir ingrediente.');
-    } finally {
-      setConfirmDeleteIngId(null);
-    }
-  }
-
-  function openHistoryModal(ing: Ingredient) {
-    setHistoryIngredientId(ing.id);
-    setSelectedHistoryEntryId(null);
-    setQuickHistoryFormOpen(false);
-    setQuickHistoryPriceText(centsToInputString(ing.packagePriceCents));
-    setQuickHistoryQtyText(String(ing.packageQuantity).replace('.', ','));
-    setQuickHistoryDate(todayIso);
-    setQuickHistoryNotes('');
-    setQuickHistoryError(null);
-    if (onLoadIngredientHistory) {
-      void onLoadIngredientHistory(ing.id);
-    }
-  }
-
-  const historyIngredient = historyIngredientId ? ingredientsById.get(historyIngredientId) ?? null : null;
-  const historyEntries = historyIngredientId ? historyByIngredientId.get(historyIngredientId) ?? [] : [];
-
-  async function handleSaveQuickHistory(e: React.FormEvent) {
-    e.preventDefault();
-    if (!historyIngredient) return;
-    setQuickHistoryError(null);
-
-    const qty = parsePositiveQuantity(quickHistoryQtyText);
-    if (qty === null) {
-      setQuickHistoryError('Informe uma quantidade válida (maior que zero).');
-      return;
-    }
-    const priceCents = parseBRLToCents(quickHistoryPriceText);
-    if (priceCents === null) {
-      setQuickHistoryError('Informe um valor válido (ex.: 22,00).');
-      return;
-    }
-
-    setSavingQuickHistory(true);
-    try {
-      await onUpdateIngredient(
-        historyIngredient.id,
-        {
-          name: historyIngredient.name,
-          unit: historyIngredient.unit,
-          packageQuantity: qty,
-          packagePriceCents: priceCents,
-          notes: quickHistoryNotes.trim() || historyIngredient.notes,
-          recordedDate: quickHistoryDate || todayIso,
-        },
-        { forceLogHistory: true }
-      );
-      onClearPersisted();
-      setQuickHistoryFormOpen(false);
-      setQuickHistoryNotes('');
-    } catch (err) {
-      setQuickHistoryError(err instanceof Error ? err.message : 'Erro ao registrar preço.');
-    } finally {
-      setSavingQuickHistory(false);
-    }
+    try { await onDeleteIngredient(ingredientId); }
+    catch (err) { setIngActionError(err instanceof Error ? err.message : 'Erro ao excluir ingrediente.'); }
+    finally { setConfirmDeleteIngId(null); }
   }
 
   const ingPreviewQty = parsePositiveQuantity(ingForm.packageQuantityText);
   const ingPreviewPrice = parseBRLToCents(ingForm.packagePriceText);
 
   return {
-    ingSearch,
-    setIngSearch,
-    ingModalOpen,
-    setIngModalOpen,
-    editingIngredient,
-    setEditingIngredient,
-    ingForm,
-    setIngForm,
-    forceLogHistory,
-    setForceLogHistory,
-    ingSubmitting,
-    ingFormError,
-    confirmDeleteIngId,
-    setConfirmDeleteIngId,
-    ingActionError,
-    setIngActionError,
-    purchaseModalOpen,
-    setPurchaseModalOpen,
-    purchaseSuccessMessage,
-    setPurchaseSuccessMessage,
-    historyIngredientId,
-    setHistoryIngredientId,
-    historyIngredient,
-    historyEntries,
-    selectedHistoryEntryId,
-    setSelectedHistoryEntryId,
-    quickHistoryFormOpen,
-    setQuickHistoryFormOpen,
-    quickHistoryPriceText,
-    setQuickHistoryPriceText,
-    quickHistoryQtyText,
-    setQuickHistoryQtyText,
-    quickHistoryDate,
-    setQuickHistoryDate,
-    quickHistoryNotes,
-    setQuickHistoryNotes,
-    quickHistoryError,
-    setQuickHistoryError,
-    savingQuickHistory,
-    ingredientsById,
-    recipeCountByIngredientId,
-    historyByIngredientId,
-    filteredIngredients,
-    ingPreviewQty,
-    ingPreviewPrice,
-    openCreateIngredientModal,
-    openEditIngredientModal,
-    handleIngredientSubmit,
-    handleDeleteIngredient,
-    openHistoryModal,
-    handleSaveQuickHistory,
+    ingSearch, setIngSearch, ingModalOpen, setIngModalOpen, editingIngredient, setEditingIngredient,
+    ingForm, setIngForm, forceLogHistory, setForceLogHistory, ingSubmitting, ingFormError,
+    confirmDeleteIngId, setConfirmDeleteIngId, ingActionError, setIngActionError,
+    purchaseModalOpen, setPurchaseModalOpen, purchaseSuccessMessage, setPurchaseSuccessMessage,
+    ...history, ingredientsById, recipeCountByIngredientId, historyByIngredientId, filteredIngredients,
+    ingPreviewQty, ingPreviewPrice, openCreateIngredientModal, openEditIngredientModal,
+    handleIngredientSubmit, handleDeleteIngredient,
   };
 }
