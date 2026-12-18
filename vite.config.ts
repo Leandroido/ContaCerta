@@ -175,6 +175,8 @@ export default defineConfig(({ command, mode }) => {
           : {
               ignored: ['**/dist/**', '**/dev-dist/**'],
             },
+      port: 3000,
+      host: 'localhost',
     },
   };
 });
