@@ -69,10 +69,12 @@ function TestDebtShareComponent({
   workspaceName = 'Confeitaria Aurora',
   workspacePixKey = 'pix@aurora.com',
   workspaceLogo = null,
+  onRecordContact,
 }: {
   workspaceName?: string;
   workspacePixKey?: string;
   workspaceLogo?: string | null;
+  onRecordContact?: (customerId: string, contactDate: string, note: string) => Promise<void>;
 }) {
   const share = useCustomerDebtShare({
     workspaceName,
@@ -82,6 +84,7 @@ function TestDebtShareComponent({
     sales: [sampleSale],
     saleItems: [sampleSaleItem],
     payments: [],
+    onRecordContact,
   });
 
   return (
@@ -93,6 +96,8 @@ function TestDebtShareComponent({
       >
         {share.sharingCustomerId === 'c_1' ? 'Gerando...' : 'Cobrar Mariana no WhatsApp'}
       </button>
+
+      {share.actionFeedback && <p>{share.actionFeedback.text}</p>}
 
       <DebtShareModal
         shareModal={share.shareModal}
@@ -124,11 +129,18 @@ describe('Compartilhamento de extrato de dívida em imagem via WhatsApp', () => 
     const mockObjectUrl = 'blob:http://localhost/test-preview-id';
     const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue(mockObjectUrl);
     const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const onRecordContact = vi.fn().mockResolvedValue(undefined);
 
-    render(<TestDebtShareComponent />);
+    render(<TestDebtShareComponent onRecordContact={onRecordContact} />);
 
     const button = screen.getByRole('button', { name: 'Cobrar Mariana no WhatsApp' });
     await user.click(button);
+
+    expect(onRecordContact).toHaveBeenCalledWith(
+      'c_1',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      'Cobrança WhatsApp'
+    );
 
     expect(reportExportService.renderStatementToShareBlobs).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -206,7 +218,8 @@ describe('Compartilhamento de extrato de dívida em imagem via WhatsApp', () => 
       pngBlob: new Blob(['fake-png'], { type: 'image/png' }),
     });
 
-    render(<TestDebtShareComponent />);
+    const onRecordContact = vi.fn().mockResolvedValue(undefined);
+    render(<TestDebtShareComponent onRecordContact={onRecordContact} />);
 
     await user.click(screen.getByRole('button', { name: 'Cobrar Mariana no WhatsApp' }));
 
@@ -216,8 +229,14 @@ describe('Compartilhamento de extrato de dívida em imagem via WhatsApp', () => 
         files: expect.arrayContaining([expect.any(File)]),
       })
     );
+    expect(onRecordContact).toHaveBeenCalledWith(
+      'c_1',
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      'Cobrança WhatsApp'
+    );
 
-    // Como o share nativo foi bem-sucedido, o modal não precisa ser exibido
+    // Como o share nativo foi bem-sucedido, o modal e a mensagem de sucesso não são exibidos
     expect(screen.queryByText('Compartilhar Relatório no WhatsApp')).not.toBeInTheDocument();
+    expect(screen.queryByText('Relatório compartilhado com sucesso.')).not.toBeInTheDocument();
   });
 });

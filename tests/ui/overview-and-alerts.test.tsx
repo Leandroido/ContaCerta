@@ -272,4 +272,51 @@ describe('Alertas de histórico parcial e cobrança rápida na Visão Geral', ()
     await user.click(customerButtons[0]);
     expect(onShareCustomers).toHaveBeenCalledWith('c_overdue');
   });
+
+  it('exibe a data da cobrança na tela principal substituindo o status no mobile e mantendo ambos no desktop', () => {
+    const chargedOverdueBalance: CustomerBalanceSummary = {
+      ...overdueBalance,
+      customer: {
+        ...overdueBalance.customer,
+        lastContactDate: '2026-12-17',
+        lastContactNote: 'Cobrança WhatsApp',
+      },
+    };
+    const chargedOnTimeBalance: CustomerBalanceSummary = {
+      ...dueSoonBalance,
+      customer: {
+        ...dueSoonBalance.customer,
+        lastContactDate: '2026-12-16',
+        lastContactNote: 'Cobrança WhatsApp',
+      },
+    };
+
+    render(
+      <OverviewPage
+        loading={false}
+        canEdit={true}
+        workspaceName="Padaria Central"
+        workspacePixKey="pix@padaria.com"
+        balances={[chargedOverdueBalance, chargedOnTimeBalance]}
+        pendingInvites={[]}
+        hasAnyData={true}
+        onNavigate={vi.fn()}
+        onOpenReport={vi.fn()}
+        onNewSale={vi.fn()}
+        onRecordPayment={vi.fn()}
+        onCreateCustomer={vi.fn().mockResolvedValue('c_new')}
+        onAcceptInvite={vi.fn().mockResolvedValue(undefined)}
+        onSeedSampleData={vi.fn().mockResolvedValue(undefined)}
+      />
+    );
+
+    // Cada cliente cobrado mostra "Cobrado em DD/MM/AAAA" no card mobile e na tabela desktop (2 ocorrências)
+    expect(screen.getAllByText('Cobrado em 17/12/2026')).toHaveLength(2);
+    expect(screen.getAllByText('Cobrado em 16/12/2026')).toHaveLength(2);
+
+    // No mobile o texto de cobrança substitui "Em atraso" e "Em dia", então esses textos ficam apenas no desktop (1 ocorrência cada)
+    expect(screen.getAllByText(/Em atraso \(R\$\s*120,00\)/i)).toHaveLength(1);
+    expect(screen.getAllByText('Em dia')).toHaveLength(1);
+  });
 });
+

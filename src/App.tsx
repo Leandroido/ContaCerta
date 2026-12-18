@@ -77,6 +77,7 @@ function AuthenticatedWorkspace() {
     saleItems: ledger.saleItems,
     payments: ledger.payments,
     paymentMethods: ledger.paymentMethods,
+    onRecordContact: ledger.recordCustomerContact,
   });
 
   useEffect(() => {
@@ -349,6 +350,7 @@ function AuthenticatedWorkspace() {
                 hasTruncatedHistory={ledger.hasTruncatedHistory}
                 loadingOlderHistory={ledger.loadingOlderHistory}
                 onLoadOlderHistory={ledger.loadOlderHistory}
+                onRecordContact={ledger.recordCustomerContact}
               />
             </Suspense>
           )}

@@ -37,6 +37,7 @@ interface UseDebtReportShareOptions {
   payments: Payment[];
   paymentMethods?: WorkspacePaymentMethod[];
   selectedCustomerId: string;
+  onRecordContact?: (customerId: string, contactDate: string, note: string) => Promise<void>;
 }
 
 /**
@@ -52,6 +53,7 @@ export function useDebtReportShare({
   payments,
   paymentMethods = [],
   selectedCustomerId,
+  onRecordContact,
 }: UseDebtReportShareOptions) {
   const [copied, setCopied] = useState(false);
   const [sharingWhatsApp, setSharingWhatsApp] = useState(false);
@@ -165,12 +167,26 @@ export function useDebtReportShare({
             title: `Relatório — ${statement.summary.customer.name}`,
             text: summaryText,
           });
-          setActionFeedback({ type: 'success', text: 'Relatório compartilhado com sucesso.' });
+          if (onRecordContact) {
+            try {
+              await onRecordContact(statement.summary.customer.id, getTodayISODate(), 'Cobrança WhatsApp');
+            } catch {
+              // Ignora erro secundário de gravação de contato
+            }
+          }
           return;
         } catch (shareErr) {
           if (shareErr instanceof Error && shareErr.name === 'AbortError') {
             return;
           }
+        }
+      }
+
+      if (onRecordContact) {
+        try {
+          await onRecordContact(statement.summary.customer.id, getTodayISODate(), 'Cobrança WhatsApp');
+        } catch {
+          // Ignora erro secundário de gravação de contato
         }
       }
 

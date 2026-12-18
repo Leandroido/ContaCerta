@@ -30,6 +30,7 @@ interface DebtReportPageProps {
   hasTruncatedHistory?: boolean;
   loadingOlderHistory?: boolean;
   onLoadOlderHistory?: () => Promise<void>;
+  onRecordContact?: (customerId: string, contactDate: string, note: string) => Promise<void>;
 }
 
 /**
@@ -53,6 +54,7 @@ export function DebtReportPage({
   hasTruncatedHistory,
   loadingOlderHistory,
   onLoadOlderHistory,
+  onRecordContact,
 }: DebtReportPageProps) {
   const {
     debtorBalances,
@@ -79,6 +81,7 @@ export function DebtReportPage({
     payments,
     paymentMethods,
     selectedCustomerId,
+    onRecordContact,
   });
 
   const companyDisplayName = workspaceName.trim() || 'Minha Empresa';

@@ -15,7 +15,7 @@ import {
 import { CustomerFormModal } from '@/src/components/CustomerFormModal';
 import { TruncatedHistoryBanner } from '@/src/components/TruncatedHistoryBanner';
 import { useCustomerForm } from '@/src/hooks/useCustomerForm';
-import { formatBRL } from '@/src/utils/ledger';
+import { formatBRL, formatDateBR } from '@/src/utils/ledger';
 import { buildQuickChargeWhatsAppUrl } from '@/src/utils/whatsapp';
 import type { CustomerBalanceSummary, CustomerInput } from '@/src/types/ledger';
 
@@ -252,9 +252,13 @@ export function CustomersPage({
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p className="font-semibold text-slate-900 truncate">{c.name}</p>
-                        {(c.phone || c.document) && (
+                        {(c.phone || c.document || c.lastContactDate) && (
                           <p className="text-xs text-slate-500 truncate mt-0.5">
-                            {[c.phone, c.document].filter(Boolean).join(' · ')}
+                            {[
+                              c.phone,
+                              c.document,
+                              c.lastContactDate ? `Cobrado em ${formatDateBR(c.lastContactDate)}` : null,
+                            ].filter(Boolean).join(' · ')}
                           </p>
                         )}
                       </div>
@@ -407,14 +411,20 @@ export function CustomersPage({
                       <tr key={c.id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-2.5 px-4">
                           <div className="font-medium text-slate-900">{c.name}</div>
-                          {(c.document || c.creditLimitCents > 0) && (
-                            <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+                          {(c.document || c.creditLimitCents > 0 || c.lastContactDate) && (
+                            <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mt-0.5">
                               {c.document && <span className="font-mono">{c.document}</span>}
-                              {c.document && c.creditLimitCents > 0 && <span aria-hidden="true">·</span>}
+                              {c.document && (c.creditLimitCents > 0 || c.lastContactDate) && <span aria-hidden="true">·</span>}
                               {c.creditLimitCents > 0 && (
                                 <span className={item.creditLimitExceeded ? 'text-red-700 font-medium' : ''}>
                                   Limite: {formatBRL(c.creditLimitCents)}
                                   {item.creditLimitExceeded ? ' (excedido)' : ''}
+                                </span>
+                              )}
+                              {c.creditLimitCents > 0 && c.lastContactDate && <span aria-hidden="true">·</span>}
+                              {c.lastContactDate && (
+                                <span className="text-emerald-700 font-medium">
+                                  Cobrado em {formatDateBR(c.lastContactDate)}
                                 </span>
                               )}
                             </div>

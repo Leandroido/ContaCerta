@@ -18,6 +18,7 @@ import { useCustomerForm } from '@/src/hooks/useCustomerForm';
 import {
   filterCustomerBalancesByName,
   formatBRL,
+  formatDateBR,
   WORKSPACE_ROLE_LABELS,
 } from '@/src/utils/ledger';
 import { buildQuickChargeWhatsAppUrl } from '@/src/utils/whatsapp';
@@ -151,6 +152,19 @@ export function OverviewPage({
         Quitado
       </span>
     );
+  }
+
+  function renderMobileCustomerStatus(item: CustomerBalanceSummary) {
+    if (item.customer.lastContactDate && (item.status === 'em_dia' || item.status === 'em_atraso')) {
+      const colorClass = item.status === 'em_atraso' ? 'text-red-700' : 'text-emerald-700';
+      return (
+        <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${colorClass}`}>
+          <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+          Cobrado em {formatDateBR(item.customer.lastContactDate)}
+        </span>
+      );
+    }
+    return renderCustomerStatus(item);
   }
 
   return (
@@ -400,7 +414,7 @@ export function OverviewPage({
                       <p className="font-semibold text-sm text-slate-900 truncate">{item.customer.name}</p>
                     )}
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                      {renderCustomerStatus(item)}
+                      {renderMobileCustomerStatus(item)}
                       <span className="text-slate-300" aria-hidden="true">
                         ·
                       </span>
@@ -490,7 +504,14 @@ export function OverviewPage({
                           <span className="font-medium text-slate-900">{item.customer.name}</span>
                         )}
                       </td>
-                      <td className="py-2.5 px-4">{renderCustomerStatus(item)}</td>
+                      <td className="py-2.5 px-4">
+                        <div>{renderCustomerStatus(item)}</div>
+                        {item.customer.lastContactDate && (
+                          <div className="text-xs text-emerald-700 font-medium mt-0.5">
+                            Cobrado em {formatDateBR(item.customer.lastContactDate)}
+                          </div>
+                        )}
+                      </td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums font-medium text-slate-900">
                         {formatBRL(Math.max(0, item.balanceDueCents))}
                       </td>
