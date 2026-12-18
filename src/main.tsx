@@ -8,8 +8,22 @@ import App from './App.tsx';
 import './index.css';
 import { initAppBuildUpdater } from '@/src/services/appUpdateService';
 import { installGlobalErrorHandlers } from '@/src/services/errorLogService';
+import { getLoopbackLocalhostRedirectUrl } from '@/src/utils/localOrigin';
 
-installGlobalErrorHandlers();
-initAppBuildUpdater();
+const localhostRedirectUrl = getLoopbackLocalhostRedirectUrl(window.location);
+let redirected = false;
+if (localhostRedirectUrl) {
+  try {
+    window.location.replace(localhostRedirectUrl);
+    redirected = true;
+  } catch {
+    redirected = false;
+  }
+}
 
-createRoot(document.getElementById('root')!).render(<App />);
+if (!redirected) {
+  installGlobalErrorHandlers();
+  initAppBuildUpdater();
+
+  createRoot(document.getElementById('root')!).render(<App />);
+}
