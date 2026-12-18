@@ -10,6 +10,7 @@ import { AppShell, type AppSection } from '@/src/components/AppShell';
 import { DebtShareModal } from '@/src/components/DebtShareModal';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { FirebaseProvider, useAuth } from '@/src/context/AuthContext';
+import { useBackgroundScreenPreload } from '@/src/hooks/useBackgroundScreenPreload';
 import { useCustomerDebtShare } from '@/src/hooks/useCustomerDebtShare';
 import { useLedgerData } from '@/src/hooks/useLedgerData';
 import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
@@ -17,16 +18,37 @@ import { useWorkspace } from '@/src/hooks/useWorkspace';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { OverviewPage } from '@/src/pages/OverviewPage';
 
-// Lazy loading das telas e modais secundários para acelerar o tempo de inicialização inicial
-const ProductsPage = lazy(() => import('@/src/pages/ProductsPage').then((m) => ({ default: m.ProductsPage })));
-const CustomersPage = lazy(() => import('@/src/pages/CustomersPage').then((m) => ({ default: m.CustomersPage })));
-const SalesPage = lazy(() => import('@/src/pages/SalesPage').then((m) => ({ default: m.SalesPage })));
-const DebtReportPage = lazy(() => import('@/src/pages/DebtReportPage').then((m) => ({ default: m.DebtReportPage })));
-const TeamAccessPage = lazy(() => import('@/src/pages/TeamAccessPage').then((m) => ({ default: m.TeamAccessPage })));
-const SettingsPage = lazy(() => import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
-const InviteGatePage = lazy(() => import('@/src/pages/InviteGatePage').then((m) => ({ default: m.InviteGatePage })));
-const SaleModal = lazy(() => import('@/src/components/SaleModal').then((m) => ({ default: m.SaleModal })));
-const PaymentModal = lazy(() => import('@/src/components/PaymentModal').then((m) => ({ default: m.PaymentModal })));
+// Loaders das telas e modais secundários para carregamento sob demanda e pré-carregamento em segundo plano
+const loadProductsPage = () => import('@/src/pages/ProductsPage').then((m) => ({ default: m.ProductsPage }));
+const loadCustomersPage = () => import('@/src/pages/CustomersPage').then((m) => ({ default: m.CustomersPage }));
+const loadSalesPage = () => import('@/src/pages/SalesPage').then((m) => ({ default: m.SalesPage }));
+const loadDebtReportPage = () => import('@/src/pages/DebtReportPage').then((m) => ({ default: m.DebtReportPage }));
+const loadTeamAccessPage = () => import('@/src/pages/TeamAccessPage').then((m) => ({ default: m.TeamAccessPage }));
+const loadSettingsPage = () => import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage }));
+const loadInviteGatePage = () => import('@/src/pages/InviteGatePage').then((m) => ({ default: m.InviteGatePage }));
+const loadSaleModal = () => import('@/src/components/SaleModal').then((m) => ({ default: m.SaleModal }));
+const loadPaymentModal = () => import('@/src/components/PaymentModal').then((m) => ({ default: m.PaymentModal }));
+
+const BACKGROUND_SCREEN_LOADERS = [
+  loadCustomersPage,
+  loadSalesPage,
+  loadSaleModal,
+  loadPaymentModal,
+  loadDebtReportPage,
+  loadProductsPage,
+  loadTeamAccessPage,
+  loadSettingsPage,
+];
+
+const ProductsPage = lazy(loadProductsPage);
+const CustomersPage = lazy(loadCustomersPage);
+const SalesPage = lazy(loadSalesPage);
+const DebtReportPage = lazy(loadDebtReportPage);
+const TeamAccessPage = lazy(loadTeamAccessPage);
+const SettingsPage = lazy(loadSettingsPage);
+const InviteGatePage = lazy(loadInviteGatePage);
+const SaleModal = lazy(loadSaleModal);
+const PaymentModal = lazy(loadPaymentModal);
 
 function PageSkeleton() {
   return (
@@ -66,6 +88,27 @@ function AuthenticatedWorkspace() {
 
   const ledger = useLedgerData(workspace.activeWorkspaceId, workspace.activeRole, {
     includeProductionCatalogs: productionCatalogsEnabled,
+  });
+
+  const canPreloadSecondaryScreens = Boolean(
+    authReady &&
+      user &&
+      workspace.ready &&
+      (workspace.isMaster || workspace.memberships.length > 0) &&
+      !ledger.overviewLoading
+  );
+
+  useBackgroundScreenPreload({
+    enabled: canPreloadSecondaryScreens,
+    contextKey: workspace.activeWorkspaceId,
+    loaders: BACKGROUND_SCREEN_LOADERS,
+    onBackgroundReady: () => {
+      if (workspace.activeWorkspaceId) {
+        setProductionCatalogsWorkspaceId((prev) =>
+          prev === workspace.activeWorkspaceId ? prev : workspace.activeWorkspaceId
+        );
+      }
+    },
   });
 
   const debtShare = useCustomerDebtShare({
