@@ -33,9 +33,13 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 
 ---
 
-## 3. Clean Code Pragmático e Anti-Overengineering
+## 3. Clean Code Pragmático, Limites de Tamanho e Anti-Overengineering
 
-- **Tamanho e Foco:** Se um componente ultrapassar ~150 linhas ou misturar chamadas de API/regras complexas com JSX, extrair a lógica para um custom hook (`src/hooks/`) ou service (`src/services/`).
+- **Limites Estritos de Tamanho por Camada (SRP):**
+  - Componentes e Páginas (`src/components/`, `src/pages/`): **máximo de 150 linhas**.
+  - Hooks (`src/hooks/`): **máximo de 120 linhas**.
+  - Services e Utils (`src/services/`, `src/utils/`): **máximo de 100 linhas** por arquivo.
+- **Fatiamento Obrigatório:** Nunca criar arquivos monolíticos nem misturar JSX, estado e chamadas externas. Ao atingir os limites acima, extrair imediatamente tipos (`src/types/`), chamadas externas (`src/services/`), regras de estado (`src/hooks/`), cálculos puros (`src/utils/`) ou subcomponentes (`src/components/`).
 - **Nomes Autoexplicativos:** Usar nomes claros e consistentes que revelem a intenção sem exigir leitura da implementação. Evitar abreviações obscuras.
 - **Fluxo Linear (Early Return):** Validar erros, permissões e estados vazios no início das funções para evitar blocos `if/else` aninhados.
 - **Anti-Overengineering:**
@@ -60,7 +64,8 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 
 ## 5. Padrão de Testes Automatizados (Vitest + React Testing Library)
 
-- **Ferramentas exclusivas:** **Vitest**, **React Testing Library** (`@testing-library/react`) e **user-event** (`@testing-library/user-event`).
+- **Ferramentas exclusivas:** **Vitest**, **React Testing Library** (`@testing-library/react`, incluindo `renderHook` para hooks) e **user-event** (`@testing-library/user-event`).
+- **Cobertura Obrigatória na Extração:** Para cada novo arquivo criado ou extraído em `src/utils/`, `src/services/` ou `src/hooks/`, criar imediatamente um arquivo de teste correspondente (`NomeDoArquivo.test.ts` ou `.test.tsx`).
 - **Localização:** Manter arquivos de teste próximos ao código testado (`NomeDoArquivo.test.ts` ou `.test.tsx` em `src/`) ou nas pastas equivalentes em `tests/` (ambos cobertos por `vite.config.ts`).
 - **Prioridade de Cobertura:**
   1. Funções puras (`src/utils/`).
@@ -105,17 +110,18 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 
 Antes de finalizar qualquer tarefa de código:
 
-1. **Ler antes de editar:** Inspecionar os arquivos-alvo para preservar contratos, estilo e regras existentes.
-2. **Alterações cirúrgicas:** Modificar apenas o necessário sem refatorar código saudável não relacionado à demanda.
-3. **Nunca travar com dev server:** Agentes de terminal não devem iniciar processos contínuos (`npm run dev`, `npx vite` ou watchers).
-4. **Validação obrigatória:**
+1. **Auditoria de Tamanho:** Verificar se algum arquivo criado ou alterado ultrapassou os limites de linhas da Seção 3 (`find src -type f \( -name "*.ts" -o -name "*.tsx" \) ! -name "*.test.*" | xargs wc -l | sort -nr`).
+2. **Ler antes de editar:** Inspecionar os arquivos-alvo para preservar contratos, estilo e regras existentes.
+3. **Alterações cirúrgicas:** Modificar apenas o necessário sem refatorar código saudável não relacionado à demanda.
+4. **Nunca travar com dev server:** Agentes de terminal não devem iniciar processos contínuos (`npm run dev`, `npx vite` ou watchers).
+5. **Validação obrigatória:**
    - Atalho único: `npm run check` (executa `lint`, `lint:rules`, `test:run`, `check:secrets` e `build` em sequência), ou individualmente:
      - `npm run lint` (`tsc --noEmit` em modo `strict`)
      - `npm run lint:rules` (`eslint firestore.rules`)
      - `npm run test:run` (execução única da suíte Vitest)
      - `npm run check:secrets` (auditoria de `.gitignore` e segredos)
      - `npm run build` (bundle de produção)
-5. **Comunicação de código:** Quando exibir trechos de código na resposta, indicar o caminho completo do arquivo antes do bloco (ex.: `// src/hooks/usePersistOnHide.ts`).
+6. **Comunicação de código:** Quando exibir trechos de código na resposta, indicar o caminho completo do arquivo antes do bloco (ex.: `// src/hooks/usePersistOnHide.ts`).
 
 ---
 
