@@ -1,0 +1,27 @@
+import { describe, expect, it, vi } from 'vitest';
+import { installGlobalErrorHandlersWithRecorder } from './globalErrorHandlers';
+
+describe('globalErrorHandlers', () => {
+  it('encaminha window.error para o registrador de logs informado', () => {
+    const onRecord = vi.fn();
+    installGlobalErrorHandlersWithRecorder(onRecord);
+
+    window.dispatchEvent(
+      new ErrorEvent('error', {
+        message: 'Falha global simulada',
+        filename: 'app.tsx',
+        lineno: 12,
+        colno: 4,
+      })
+    );
+
+    expect(onRecord).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'runtime',
+        operation: 'window.error',
+        message: 'Falha global simulada',
+        details: expect.stringContaining('app.tsx:12:4'),
+      })
+    );
+  });
+});
