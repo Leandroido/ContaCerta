@@ -11,7 +11,7 @@ npm run dev
 npm test
 ```
 
-Para execução única dos testes em CI (sem modo watch), utilize `npx vitest run`. Para validar tipagem e build de produção, utilize `npm run lint` e `npm run build`.
+Para execução única dos testes em CI (sem modo watch), utilize `npm run test:run`; para relatório de cobertura, `npm run test:coverage`. Para validar tipagem, regras, testes, segredos e build em sequência, utilize `npm run check`.
 
 Variáveis de ambiente esperadas no `.env` (sem incluir chaves reais no repositório; quando omitidas, o Firebase utiliza `firebase-applet-config.json`):
 - `APP_URL`
