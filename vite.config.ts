@@ -96,7 +96,17 @@ export default defineConfig(({ command, mode }) => {
               },
             }),
           ]
-        : []),
+        : [
+            {
+              name: 'vitest-pwa-register-stub',
+              resolveId(id: string) {
+                if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
+              },
+              load(id: string) {
+                if (id === '\0virtual:pwa-register') return 'export function registerSW() { return () => {}; }';
+              },
+            },
+          ]),
       // Gera `dist/build-meta.json` apenas em `vite build` para que as janelas abertas atualizem somente quando houver nova build.
       {
         name: 'emit-build-metadata',
@@ -161,6 +171,7 @@ export default defineConfig(({ command, mode }) => {
     },
     test: {
       environment: 'jsdom',
+      pool: 'vmThreads',
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
       coverage: {
