@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { SalesPaymentMobileCard } from '@/src/components/sales/SalesPaymentMobileCard';
 import { formatBRL, formatDateBR, getPaymentMethodLabel } from '@/src/utils/ledger';
 import type { CustomerBalanceSummary, Payment, WorkspacePaymentMethod } from '@/src/types/ledger';
 
@@ -42,55 +43,19 @@ export function SalesPaymentsTab({
       ) : (
         <>
           <div className="md:hidden divide-y divide-slate-100">
-            {filteredPayments.map((payment) => {
-              const custName = customerMap.get(payment.customerId)?.customer.name ?? 'Cliente';
-              return (
-                <div key={payment.id} className="p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 truncate">{custName}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">
-                        {formatDateBR(payment.paymentDate)} · {getPaymentMethodLabel(payment.method, paymentMethods)}
-                      </p>
-                    </div>
-                    <span className="text-base font-mono tabular-nums font-semibold text-emerald-700 shrink-0">
-                      {formatBRL(payment.amountCents)}
-                    </span>
-                  </div>
-                  {payment.notes && <p className="text-xs text-slate-500">{payment.notes}</p>}
-                  {canEdit &&
-                    (confirmDeletePaymentId === payment.id ? (
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => void onDeletePayment(payment.id)}
-                          className="flex-1 min-h-[44px] px-3 py-2 text-xs font-medium text-white bg-red-700 rounded-lg"
-                        >
-                          Confirmar Estorno
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeletePaymentId(null)}
-                          className="min-h-[44px] px-3 py-2 text-xs font-medium text-slate-700 bg-slate-100 rounded-lg"
-                        >
-                          Voltar
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex justify-end pt-1">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeletePaymentId(payment.id)}
-                          className="min-h-[44px] px-3 inline-flex items-center gap-1.5 text-xs font-medium text-red-700 bg-white border border-slate-200 rounded-lg"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          Estornar
-                        </button>
-                      </div>
-                    ))}
-                </div>
-              );
-            })}
+            {filteredPayments.map((payment) => (
+              <SalesPaymentMobileCard
+                key={payment.id}
+                payment={payment}
+                customerName={customerMap.get(payment.customerId)?.customer.name ?? 'Cliente'}
+                paymentMethods={paymentMethods}
+                canEdit={canEdit}
+                isConfirmingDelete={confirmDeletePaymentId === payment.id}
+                onRequestDelete={setConfirmDeletePaymentId}
+                onCancelDelete={() => setConfirmDeletePaymentId(null)}
+                onConfirmDelete={onDeletePayment}
+              />
+            ))}
           </div>
 
           <div className="hidden md:block overflow-x-auto">

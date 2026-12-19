@@ -1,36 +1,8 @@
 import React from 'react';
 import { CategorySelectWithCreate } from '@/src/components/CategorySelectWithCreate';
 import { UnitSelectWithCreate } from '@/src/components/UnitSelectWithCreate';
+import type { SaleInlineProductFormProps } from '@/src/types/saleInlineProductForm';
 import { BLUEPRINT_LIMITS } from '@/src/utils/ledger';
-import type {
-  CustomUnit,
-  CustomUnitInput,
-  ProductCategory,
-  ProductCategoryInput,
-  UnitOption,
-} from '@/src/types/ledger';
-
-interface SaleInlineProductFormProps {
-  nameInputRef: React.RefObject<HTMLInputElement | null>;
-  name: string;
-  onNameChange: (value: string) => void;
-  unit: string;
-  onUnitChange: (value: string) => void;
-  priceText: string;
-  onPriceTextChange: (value: string) => void;
-  category: string;
-  onCategoryChange: (value: string) => void;
-  sku: string;
-  onSkuChange: (value: string) => void;
-  productUnitOptions: UnitOption[];
-  categoryOptions: string[];
-  onCreateCategory?: (input: ProductCategoryInput) => Promise<ProductCategory>;
-  onCreateCustomUnit?: (input: CustomUnitInput) => Promise<CustomUnit>;
-  error: string | null;
-  saving: boolean;
-  onCancel: () => void;
-  onSave: () => Promise<void>;
-}
 
 /**
  * Formulário inline para cadastrar um novo produto diretamente dentro do modal de venda.
@@ -56,6 +28,13 @@ export function SaleInlineProductForm({
   onCancel,
   onSave,
 }: SaleInlineProductFormProps) {
+  function handleEnterKey(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      void onSave();
+    }
+  }
+
   return (
     <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 sm:p-4 space-y-3">
       <div className="flex items-center justify-between">
@@ -84,12 +63,7 @@ export function SaleInlineProductForm({
             maxLength={BLUEPRINT_LIMITS.PRODUCT_NAME_MAX}
             value={name}
             onChange={(e) => onNameChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void onSave();
-              }
-            }}
+            onKeyDown={handleEnterKey}
             placeholder="Ex.: Café Torrado 500g"
             className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-slate-900"
           />
@@ -111,12 +85,7 @@ export function SaleInlineProductForm({
             inputMode="decimal"
             value={priceText}
             onChange={(e) => onPriceTextChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void onSave();
-              }
-            }}
+            onKeyDown={handleEnterKey}
             placeholder="Ex.: 19,90 ou 0,00"
             className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-slate-900"
           />
