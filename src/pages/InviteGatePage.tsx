@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Check, LogOut, ShieldAlert, X } from 'lucide-react';
-import { WORKSPACE_ROLE_LABELS } from '@/src/utils/ledger';
+import { LogOut, ShieldAlert } from 'lucide-react';
+import { PendingInviteCard } from '@/src/components/team/PendingInviteCard';
 import type { WorkspaceInvite } from '@/src/types/ledger';
 
 interface InviteGatePageProps {
@@ -24,6 +24,18 @@ export function InviteGatePage({
 }: InviteGatePageProps) {
   const [inviteActionError, setInviteActionError] = useState<string | null>(null);
   const [processingInviteId, setProcessingInviteId] = useState<string | null>(null);
+
+  async function runInviteAction(inviteId: string, fallbackMessage: string, action: () => Promise<void>) {
+    setInviteActionError(null);
+    setProcessingInviteId(inviteId);
+    try {
+      await action();
+    } catch (err) {
+      setInviteActionError(err instanceof Error ? err.message : fallbackMessage);
+    } finally {
+      setProcessingInviteId(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -49,8 +61,9 @@ export function InviteGatePage({
               <div className="space-y-1">
                 <h1 className="text-xl font-bold tracking-tight text-slate-900">Convite de acesso encontrado</h1>
                 <p className="text-sm text-slate-600">
-                  Você possui {pendingInvites.length === 1 ? 'um convite pendente' : `${pendingInvites.length} convites pendentes`} para a conta{' '}
-                  <span className="font-mono text-xs text-slate-900">{userEmail}</span>.
+                  Você possui{' '}
+                  {pendingInvites.length === 1 ? 'um convite pendente' : `${pendingInvites.length} convites pendentes`}{' '}
+                  para a conta <span className="font-mono text-xs text-slate-900">{userEmail}</span>.
                 </p>
               </div>
 
@@ -61,59 +74,19 @@ export function InviteGatePage({
               )}
 
               <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl px-4">
-                {pendingInvites.map((invite) => {
-                  const isBusy = processingInviteId === invite.id;
-                  return (
-                    <div key={invite.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="text-sm font-semibold text-slate-900 truncate">{invite.workspaceName}</p>
-                        <p className="text-xs text-slate-500 truncate">
-                          Convidado por {invite.invitedByEmail} · Perfil: {WORKSPACE_ROLE_LABELS[invite.role]}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={async () => {
-                            setInviteActionError(null);
-                            setProcessingInviteId(invite.id);
-                            try {
-                              await onDeclineInvite(invite.id);
-                            } catch (err) {
-                              setInviteActionError(err instanceof Error ? err.message : 'Erro ao recusar convite.');
-                            } finally {
-                              setProcessingInviteId(null);
-                            }
-                          }}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg disabled:opacity-60"
-                        >
-                          <X className="w-3.5 h-3.5" />
-                          Recusar
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={async () => {
-                            setInviteActionError(null);
-                            setProcessingInviteId(invite.id);
-                            try {
-                              await onAcceptInvite(invite);
-                            } catch (err) {
-                              setInviteActionError(err instanceof Error ? err.message : 'Erro ao aceitar convite.');
-                            } finally {
-                              setProcessingInviteId(null);
-                            }
-                          }}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg disabled:opacity-60"
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                          {isBusy ? 'Confirmando...' : 'Aceitar Acesso'}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+                {pendingInvites.map((invite) => (
+                  <PendingInviteCard
+                    key={invite.id}
+                    invite={invite}
+                    isBusy={processingInviteId === invite.id}
+                    onDecline={(item) =>
+                      void runInviteAction(item.id, 'Erro ao recusar convite.', () => onDeclineInvite(item.id))
+                    }
+                    onAccept={(item) =>
+                      void runInviteAction(item.id, 'Erro ao aceitar convite.', () => onAcceptInvite(item))
+                    }
+                  />
+                ))}
               </div>
             </>
           ) : (

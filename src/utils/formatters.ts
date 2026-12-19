@@ -1,6 +1,17 @@
-import { BLUEPRINT_LIMITS } from '@/src/utils/constants';
+/**
+ * Funções puras de formatação e parsing monetário em centavos (`*Cents`) e quantidades.
+ */
 import type { MeasureUnit } from '@/src/types/ledger';
 
+export {
+  addDaysISO,
+  formatDateBR,
+  getFirstDayOfNextMonthISO,
+  getGreetingByHour,
+  getTodayISODate,
+} from '@/src/utils/dateFormatters';
+
+/** Formata um valor inteiro em centavos para moeda brasileira (`R$ 0,00`). */
 export function formatBRL(cents: number): string {
   const safeCents = Number.isFinite(cents) ? Math.round(cents) : 0;
   return new Intl.NumberFormat('pt-BR', {
@@ -10,7 +21,7 @@ export function formatBRL(cents: number): string {
 }
 
 /**
- * Formats an ingredient's normalized unit price cleanly (supports sub-cent costs like R$ 0,005 / g).
+ * Formata o custo unitário normalizado de um ingrediente (suporta frações de centavo, ex.: `R$ 0,005 / g`).
  */
 export function formatIngredientNormalizedCost(
   packagePriceCents: number,
@@ -32,8 +43,7 @@ export function formatIngredientNormalizedCost(
 }
 
 /**
- * Parses a Brazilian or standard decimal string (e.g. "1.250,50", "45,90", "45.90")
- * into integer cents. Returns null if invalid or negative.
+ * Converte texto monetário brasileiro ou padrão (ex.: `"1.250,50"`, `"45,90"`) em centavos inteiros.
  */
 export function parseBRLToCents(raw: string): number | null {
   const cleaned = raw.replace(/R\$/gi, '').replace(/\s+/g, '').trim();
@@ -58,6 +68,7 @@ export function parseBRLToCents(raw: string): number | null {
   return Math.round(parsed * 100);
 }
 
+/** Converte entrada numérica textual positiva com até 4 casas decimais. */
 export function parsePositiveQuantity(raw: string): number | null {
   const cleaned = raw.replace(/\s+/g, '').replace(',', '.').trim();
   if (!cleaned || !/^\d+(\.\d{1,4})?$/.test(cleaned)) {
@@ -70,57 +81,16 @@ export function parsePositiveQuantity(raw: string): number | null {
   return parsed;
 }
 
+/** Converte valor inteiro em centavos para texto editável em inputs (`"12,50"`). */
 export function centsToInputString(cents: number): string {
   const safe = Number.isFinite(cents) ? Math.max(0, Math.round(cents)) : 0;
   return (safe / 100).toFixed(2).replace('.', ',');
 }
 
+/** Calcula o subtotal inteiro em centavos de uma linha de item (`quantidade * preçoUnitário`). */
 export function calculateLineSubtotalCents(quantity: number, unitPriceCents: number): number {
   if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(unitPriceCents) || unitPriceCents < 0) {
     return 0;
   }
   return Math.round(quantity * Math.round(unitPriceCents));
-}
-
-export function getTodayISODate(now: Date = new Date()): string {
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export function addDaysISO(isoDate: string, days: number): string {
-  if (!BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(isoDate)) {
-    return getTodayISODate();
-  }
-  const [y, m, d] = isoDate.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + days));
-  const year = dt.getUTCFullYear();
-  const month = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(dt.getUTCDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-export function getFirstDayOfNextMonthISO(isoDate: string): string {
-  const base = BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(isoDate) ? isoDate : getTodayISODate();
-  const [y, m] = base.split('-').map(Number);
-  const dt = new Date(Date.UTC(y, m, 1));
-  const year = dt.getUTCFullYear();
-  const month = String(dt.getUTCMonth() + 1).padStart(2, '0');
-  return `${year}-${month}-01`;
-}
-
-export function formatDateBR(isoDate: string | null | undefined): string {
-  if (!isoDate || !BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(isoDate)) {
-    return '—';
-  }
-  const [year, month, day] = isoDate.split('-');
-  return `${day}/${month}/${year}`;
-}
-
-export function getGreetingByHour(now: Date = new Date()): 'Bom dia' | 'Boa tarde' | 'Boa noite' {
-  const hour = now.getHours();
-  if (hour >= 5 && hour < 12) return 'Bom dia';
-  if (hour >= 12 && hour < 18) return 'Boa tarde';
-  return 'Boa noite';
 }

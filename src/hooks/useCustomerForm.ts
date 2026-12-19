@@ -1,31 +1,20 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { usePersistOnHide } from '@/src/hooks/usePersistOnHide';
-import { centsToInputString, parseBRLToCents } from '@/src/utils/ledger';
 import type { Customer, CustomerInput } from '@/src/types/ledger';
+import {
+  buildCustomerFormFromCustomer,
+  buildCustomerPayloadFromForm,
+  EMPTY_CUSTOMER_FORM,
+  type CustomerFormValues,
+} from '@/src/utils/customerFormHelpers';
 
-export interface CustomerFormValues {
-  name: string;
-  phone: string;
-  document: string;
-  address: string;
-  creditLimitText: string;
-  notes: string;
-}
+export type { CustomerFormValues };
 
 interface PersistedCustomerFormState {
   modalOpen: boolean;
   editingCustomer: Customer | null;
   form: CustomerFormValues;
 }
-
-const EMPTY_CUSTOMER_FORM: CustomerFormValues = {
-  name: '',
-  phone: '',
-  document: '',
-  address: '',
-  creditLimitText: '',
-  notes: '',
-};
 
 interface UseCustomerFormOptions {
   persistKey?: string;
@@ -35,7 +24,7 @@ interface UseCustomerFormOptions {
 }
 
 /**
- * Gerencia o estado e a validação do modal de criação/edição de clientes.
+ * Gerencia o estado, persistência em segundo plano e validação do modal de criação/edição de clientes.
  */
 export function useCustomerForm({
   persistKey = 'contacerta:form:customer',
@@ -67,24 +56,14 @@ export function useCustomerForm({
 
   function openCreateModal(prefillName = '') {
     setEditingCustomer(null);
-    setForm({
-      ...EMPTY_CUSTOMER_FORM,
-      name: prefillName.trim(),
-    });
+    setForm({ ...EMPTY_CUSTOMER_FORM, name: prefillName.trim() });
     setFormError(null);
     setModalOpen(true);
   }
 
   function openEditModal(customer: Customer) {
     setEditingCustomer(customer);
-    setForm({
-      name: customer.name,
-      phone: customer.phone,
-      document: customer.document,
-      address: customer.address,
-      creditLimitText: customer.creditLimitCents > 0 ? centsToInputString(customer.creditLimitCents) : '',
-      notes: customer.notes,
-    });
+    setForm(buildCustomerFormFromCustomer(customer));
     setFormError(null);
     setModalOpen(true);
   }
@@ -98,31 +77,18 @@ export function useCustomerForm({
     e.preventDefault();
     setFormError(null);
 
-    let creditLimitCents = 0;
-    if (form.creditLimitText.trim()) {
-      const parsed = parseBRLToCents(form.creditLimitText);
-      if (parsed === null) {
-        setFormError('Informe um limite de crédito válido (ex.: 500,00) ou deixe em branco.');
-        return;
-      }
-      creditLimitCents = parsed;
+    const built = buildCustomerPayloadFromForm(form);
+    if ('error' in built) {
+      setFormError(built.error);
+      return;
     }
-
-    const payload: CustomerInput = {
-      name: form.name,
-      phone: form.phone,
-      document: form.document,
-      address: form.address,
-      creditLimitCents,
-      notes: form.notes,
-    };
 
     setSubmitting(true);
     try {
       if (editingCustomer && onUpdateCustomer) {
-        await onUpdateCustomer(editingCustomer.id, payload);
+        await onUpdateCustomer(editingCustomer.id, built.payload);
       } else {
-        await onCreateCustomer(payload);
+        await onCreateCustomer(built.payload);
       }
       clearPersisted();
       setModalOpen(false);
