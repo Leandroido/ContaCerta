@@ -22,4 +22,22 @@ describe('summarizePeriodProfit', () => {
     expect(summary.estimatedItemsCount).toBe(1);
     expect(summary.uncostedItemsCount).toBe(0);
   });
+
+  it('usa costTotalCents quando venda não possui itens carregados e unitCostCents quando não há costSubtotalCents', () => {
+    const sales: Sale[] = [
+      { id: 's_cost', ownerId: 'u', customerId: 'c1', customerNameSnapshot: 'Ana', saleDate: '2026-02-02', dueDate: '2026-02-10', totalCents: 2000, costTotalCents: 700, itemCount: 1, status: 'open', notes: '', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 's_uncost', ownerId: 'u', customerId: 'c1', customerNameSnapshot: 'Ana', saleDate: '2026-02-03', dueDate: '2026-02-10', totalCents: 1000, itemCount: 2, status: 'open', notes: '', createdAtMs: 2, updatedAtMs: 2 },
+      { id: 's_unit', ownerId: 'u', customerId: 'c1', customerNameSnapshot: 'Ana', saleDate: '2026-02-04', dueDate: '2026-02-10', totalCents: 1500, itemCount: 1, status: 'open', notes: '', createdAtMs: 3, updatedAtMs: 3 },
+      { id: 's_cancel', ownerId: 'u', customerId: 'c1', customerNameSnapshot: 'Ana', saleDate: '2026-02-04', dueDate: '2026-02-10', totalCents: 9000, itemCount: 1, status: 'cancelled', notes: '', createdAtMs: 4, updatedAtMs: 4 },
+    ];
+    const items: SaleItem[] = [
+      { id: 'i_unit', ownerId: 'u', saleId: 's_unit', customerId: 'c1', productId: 'p1', productNameSnapshot: 'Doce', unitSnapshot: 'un', quantity: 3, unitPriceCents: 500, unitCostCents: 200, subtotalCents: 1500, saleDate: '2026-02-04', dueDate: '2026-02-10', createdAtMs: 1 },
+    ];
+
+    const summary = summarizePeriodProfit(sales, items, [], '2026-02-01', '2026-02-28', 'c1');
+    expect(summary.revenueCents).toBe(4500);
+    expect(summary.costCents).toBe(1300);
+    expect(summary.uncostedItemsCount).toBe(2);
+    expect(summary.salesCount).toBe(3);
+  });
 });

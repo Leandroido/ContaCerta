@@ -62,4 +62,35 @@ describe('debtShareActions', () => {
     }
     expect(onRecordContact).toHaveBeenCalledTimes(1);
   });
+
+  it('retorna shared ao concluir envio via Web Share API e aborted em AbortError', async () => {
+    const jpgBlob = new Blob(['jpg'], { type: 'image/jpeg' });
+    const pngBlob = new Blob(['png'], { type: 'image/png' });
+    shareMocks.renderStatementToShareBlobs.mockResolvedValue({ jpgBlob, pngBlob });
+    const onRecordContact = vi.fn().mockRejectedValue(new Error('falha silenciosa'));
+
+    const shareMock = vi.fn().mockResolvedValueOnce(undefined);
+    Object.defineProperty(navigator, 'share', { configurable: true, value: shareMock });
+    Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+
+    const shared = await shareStatementViaNavigatorOrPreview({
+      statement: sampleStatement,
+      workspaceName: 'Padaria',
+      workspaceLogo: null,
+      onRecordContact,
+    });
+    expect(shared).toBe('shared');
+    expect(shareMock).toHaveBeenCalledTimes(1);
+
+    const abortErr = new Error('cancelado');
+    abortErr.name = 'AbortError';
+    shareMock.mockRejectedValueOnce(abortErr);
+
+    const aborted = await shareStatementViaNavigatorOrPreview({
+      statement: sampleStatement,
+      workspaceName: 'Padaria',
+      workspaceLogo: null,
+    });
+    expect(aborted).toBe('aborted');
+  });
 });

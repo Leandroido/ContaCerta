@@ -27,4 +27,23 @@ describe('unitValidation', () => {
     expect(cyc.valid).toBe(false);
     expect(cyc.errors[0]).toContain('circular');
   });
+
+  it('rejeita sigla vazia, trunca sigla longa ao limite, rejeita quantidade <= 0, destino vazio e auto-conversão', () => {
+    expect(validateCustomUnitInput({ code: '   ' }).valid).toBe(false);
+    const longCode = validateCustomUnitInput({ code: 'siglamuitolonga1234567890' });
+    expect(longCode.valid).toBe(true);
+    expect(longCode.sanitized.code.length).toBeLessThanOrEqual(20);
+
+    const badQty = validateCustomUnitInput({ code: 'pct', conversionQuantity: 0, conversionBaseUnit: 'un' });
+    expect(badQty.valid).toBe(false);
+    expect(badQty.errors[0]).toContain('maior que zero');
+
+    const badBase = validateCustomUnitInput({ code: 'pct', conversionQuantity: 5, conversionBaseUnit: '' as 'un' });
+    expect(badBase.valid).toBe(false);
+    expect(badBase.errors[0]).toContain('destino válida');
+
+    const selfConv = validateCustomUnitInput({ code: 'pct', conversionQuantity: 2, conversionBaseUnit: 'pct' });
+    expect(selfConv.valid).toBe(false);
+    expect(selfConv.errors[0]).toContain('ela mesma');
+  });
 });

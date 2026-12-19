@@ -8,7 +8,25 @@ const reportMocks = vi.hoisted(() => ({
   renderStatementToShareBlobs: vi.fn(),
 }));
 
+const shareActionMocks = vi.hoisted(() => ({
+  shareStatementViaNavigatorOrPreview: vi.fn(),
+}));
+
+const shareTextMocks = vi.hoisted(() => ({
+  copyShareImageOrFallbackText: vi.fn(),
+}));
+
 vi.mock('@/src/services/reportExportService', () => reportMocks);
+vi.mock('@/src/utils/share/debtShareActions', () => shareActionMocks);
+vi.mock('@/src/utils/share/debtShareText', async () => {
+  const actual = await vi.importActual<typeof import('@/src/utils/share/debtShareText')>(
+    '@/src/utils/share/debtShareText'
+  );
+  return {
+    ...actual,
+    copyShareImageOrFallbackText: shareTextMocks.copyShareImageOrFallbackText,
+  };
+});
 
 import { useDebtReportShare } from './useDebtReportShare';
 
@@ -39,6 +57,7 @@ const balances: CustomerBalanceSummary[] = [
 describe('useDebtReportShare', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.useRealTimers();
   });
 
   it('gera CSV do extrato selecionado e copia resumo WhatsApp', async () => {
@@ -73,5 +92,100 @@ describe('useDebtReportShare', () => {
     });
     expect(writeText).toHaveBeenCalledTimes(1);
     expect(result.current.copied).toBe(true);
+  });
+
+  it('exibe erro quando clipboard bloqueia cópia de resumo', async () => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) },
+    });
+
+    const { result } = renderHook(() =>
+      useDebtReportShare({
+        workspaceName: 'Padaria',
+        workspaceLogo: null,
+        balances,
+        sales: [],
+        saleItems: [],
+        payments: [],
+        selectedCustomerId: 'c-1',
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleCopyWhatsApp();
+    });
+    expect(result.current.actionFeedback?.type).toBe('error');
+    expect(result.current.copied).toBe(false);
+  });
+
+  it('abre modal de prévia, copia imagem/feedback, revoga ObjectURL ao fechar e trata erro de compartilhamento', async () => {
+    const revokeSpy = vi.fn();
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      writable: true,
+      value: revokeSpy,
+    });
+
+    const preview = {
+      previewUrl: 'blob:preview-1',
+      pngBlob: new Blob(['png'], { type: 'image/png' }),
+      waUrl: 'https://wa.me/5511999990000',
+      summaryText: 'Resumo',
+      customerName: 'Maria Clara',
+    };
+    shareActionMocks.shareStatementViaNavigatorOrPreview
+      .mockResolvedValueOnce(preview)
+      .mockRejectedValueOnce(new Error('Falha ao renderizar'));
+
+    shareTextMocks.copyShareImageOrFallbackText
+      .mockResolvedValueOnce({ copiedImage: true })
+      .mockResolvedValueOnce({
+        copiedImage: false,
+        feedback: { type: 'error', text: 'Cópia bloqueada.' },
+      });
+
+    const { result } = renderHook(() =>
+      useDebtReportShare({
+        workspaceName: 'Padaria',
+        workspaceLogo: null,
+        balances,
+        sales: [],
+        saleItems: [],
+        payments: [],
+        selectedCustomerId: 'c-1',
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleShareWhatsApp();
+    });
+    expect(result.current.shareModal).toEqual(preview);
+
+    await act(async () => {
+      await result.current.handleCopyModalImage();
+    });
+    expect(result.current.copiedImage).toBe(true);
+
+    await act(async () => {
+      await result.current.handleCopyModalImage();
+    });
+    expect(result.current.actionFeedback).toEqual({ type: 'error', text: 'Cópia bloqueada.' });
+
+    act(() => {
+      result.current.closeShareModal();
+    });
+    expect(result.current.shareModal).toBeNull();
+    expect(result.current.copiedImage).toBe(false);
+    expect(revokeSpy).toHaveBeenCalledWith('blob:preview-1');
+
+    await act(async () => {
+      await result.current.handleShareWhatsApp();
+    });
+    expect(result.current.actionFeedback).toEqual({
+      type: 'error',
+      text: 'Falha ao renderizar',
+    });
+    expect(result.current.sharingWhatsApp).toBe(false);
   });
 });

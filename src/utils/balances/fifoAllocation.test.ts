@@ -29,4 +29,18 @@ describe('fifoAllocation', () => {
     expect(res.overdueCents).toBe(700);
     expect(res.nextDueDate).toBeNull();
   });
+
+  it('desempata vendas com mesmo vencimento por data de venda e createdAtMs e ignora crédito negativo', () => {
+    const olderSale = { ...makeSale('s_old', 500, '2026-05-15', '2026-05-01'), createdAtMs: 10 };
+    const sameDateFirst = { ...makeSale('s_a', 500, '2026-05-15', '2026-05-02'), createdAtMs: 1 };
+    const sameDateSecond = { ...makeSale('s_b', 500, '2026-05-15', '2026-05-02'), createdAtMs: 2 };
+
+    const res = allocatePaymentsFIFO([sameDateSecond, sameDateFirst, olderSale], 1000, '2026-05-10');
+    expect(res.saleAllocations.get('s_old')?.unpaidPortionCents).toBe(0);
+    expect(res.saleAllocations.get('s_a')?.unpaidPortionCents).toBe(0);
+    expect(res.saleAllocations.get('s_b')?.unpaidPortionCents).toBe(500);
+
+    const noCredit = allocatePaymentsFIFO([makeSale('s_neg', 400, '2026-05-20')], -200, '2026-05-10');
+    expect(noCredit.saleAllocations.get('s_neg')?.unpaidPortionCents).toBe(400);
+  });
 });
