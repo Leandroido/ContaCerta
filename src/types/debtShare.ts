@@ -34,3 +34,16 @@ export interface UseDebtReportShareOptions {
   selectedCustomerId: string;
   onRecordContact?: (customerId: string, contactDate: string, note: string) => Promise<void>;
 }
+
+/** Opções de entrada do hook `useCustomerDebtShare` para atalhos rápidos de cobrança por cliente. */
+export interface UseCustomerDebtShareOptions {
+  workspaceName: string;
+  workspaceLogo: string | null;
+  workspacePixKey?: string;
+  balances: CustomerBalanceSummary[];
+  sales: Sale[];
+  saleItems: SaleItem[];
+  payments: Payment[];
+  paymentMethods?: WorkspacePaymentMethod[];
+  onRecordContact?: (customerId: string, contactDate: string, note: string) => Promise<void>;
+}

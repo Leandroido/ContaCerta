@@ -1,84 +1,21 @@
 /**
- * Configuração e inicialização do Firebase (Auth e Firestore) para o ContaCerta.
+ * Configuração, instâncias principais (Auth/Firestore) e diagnósticos do Firebase para o ContaCerta.
  */
-import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { doc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
+import { registerCloudErrorWriter } from '@/src/services/errorLogService';
+import { initializeFirebaseAppAndDb } from '@/src/services/firebaseClient/firebaseConfig';
 import {
-  doc,
-  getDocFromServer,
-  getFirestore,
-  initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  serverTimestamp,
-  setDoc,
-} from 'firebase/firestore';
-import { recordErrorLog, registerCloudErrorWriter } from '@/src/services/errorLogService';
+  buildFirestoreError,
+  OperationType,
+  type FirestoreErrorInfo,
+} from '@/src/services/firebaseClient/firestoreErrors';
 
-/** Estrutura esperada no arquivo local `firebase-applet-config.json`. */
-interface FirebaseAppletConfigFile {
-  apiKey?: string;
-  authDomain?: string;
-  projectId?: string;
-  storageBucket?: string;
-  messagingSenderId?: string;
-  appId?: string;
-  firestoreDatabaseId?: string;
-}
+const { app, db } = initializeFirebaseAppAndDb();
+const auth = getAuth(app);
 
-const configModules = import.meta.glob<{ default: FirebaseAppletConfigFile }>(
-  '/firebase-applet-config.json',
-  { eager: true }
-);
-const fileConfig: FirebaseAppletConfigFile =
-  configModules['/firebase-applet-config.json']?.default ?? {};
-
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || fileConfig.apiKey || '',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || fileConfig.authDomain || '',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || fileConfig.projectId || '',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || fileConfig.storageBucket || '',
-  messagingSenderId:
-    import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || fileConfig.messagingSenderId || '',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || fileConfig.appId || '',
-};
-
-const app = initializeApp(firebaseConfig);
-const databaseId =
-  import.meta.env.VITE_FIREBASE_DATABASE_ID ||
-  fileConfig.firestoreDatabaseId ||
-  'ai-studio-27a80cb7-cec9-4d3a-ba69-6160b511c655';
-
-function createFirestoreInstance() {
-  if (typeof window === 'undefined') {
-    return getFirestore(app, databaseId);
-  }
-  try {
-    return initializeFirestore(
-      app,
-      {
-        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
-        experimentalForceLongPolling: true,
-      },
-      databaseId
-    );
-  } catch {
-    try {
-      return initializeFirestore(
-        app,
-        {
-          experimentalForceLongPolling: true,
-        },
-        databaseId
-      );
-    } catch {
-      return getFirestore(app, databaseId);
-    }
-  }
-}
-
-export const db = createFirestoreInstance();
-export const auth = getAuth(app);
+export { db, auth, OperationType };
+export type { FirestoreErrorInfo };
 
 registerCloudErrorWriter(async (entry) => {
   if (!auth.currentUser?.emailVerified) return;
@@ -104,68 +41,16 @@ for (const scope of SCOPES) {
   gmailProvider.addScope(scope);
 }
 
-export enum OperationType {
-  CREATE = 'create',
-  UPDATE = 'update',
-  DELETE = 'delete',
-  LIST = 'list',
-  GET = 'get',
-  WRITE = 'write',
-}
-
-export interface FirestoreErrorInfo {
-  error: string;
-  operationType: OperationType;
-  path: string | null;
-  authInfo: {
-    userId?: string | null;
-    email?: string | null;
-    emailVerified?: boolean | null;
-    isAnonymous?: boolean | null;
-    tenantId?: string | null;
-    providerInfo?: {
-      providerId?: string | null;
-      email?: string | null;
-    }[];
-  };
-}
-
+/** Constrói um `Error` padronizado com metadados de autenticação e caminho do Firestore. */
 export function createFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
 ): Error {
-  const errInfo: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
-    authInfo: {
-      userId: auth.currentUser?.uid,
-      email: auth.currentUser?.email,
-      emailVerified: auth.currentUser?.emailVerified,
-      isAnonymous: auth.currentUser?.isAnonymous,
-      tenantId: auth.currentUser?.tenantId,
-      providerInfo:
-        auth.currentUser?.providerData?.map((provider) => ({
-          providerId: provider.providerId,
-          email: provider.email,
-        })) || [],
-    },
-    operationType,
-    path,
-  };
-  const serialized = JSON.stringify(errInfo);
-  console.error('Firestore Error: ', serialized);
-  recordErrorLog({
-    source: 'firestore',
-    operation: operationType,
-    path,
-    message: errInfo.error,
-    details: error instanceof Error ? (error.stack ?? '') : '',
-    ownerId: auth.currentUser?.uid,
-    userEmail: auth.currentUser?.email,
-  });
-  return new Error(serialized);
+  return buildFirestoreError(error, operationType, path, auth.currentUser);
 }
 
+/** Registra e relança erro estruturado para falhas de leitura ou escrita no Firestore. */
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -174,6 +59,7 @@ export function handleFirestoreError(
   throw createFirestoreError(error, operationType, path);
 }
 
+/** Valida conectividade ativa com o servidor Firestore após autenticação. */
 export async function testConnection(): Promise<void> {
   if (!auth.currentUser) return;
   try {

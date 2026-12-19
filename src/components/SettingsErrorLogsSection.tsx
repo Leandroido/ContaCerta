@@ -1,14 +1,7 @@
 import React from 'react';
-import { AlertTriangle, Check, ChevronDown, ChevronUp, Copy, Search, Trash2 } from 'lucide-react';
+import { AlertTriangle, Check, Copy, Search, Trash2 } from 'lucide-react';
+import { ErrorLogEntryItem } from '@/src/components/settings/errorLogs/ErrorLogEntryItem';
 import type { AppErrorLogEntry, AppErrorSource } from '@/src/types/ledger';
-
-const SOURCE_LABELS: Record<AppErrorSource, string> = {
-  firestore: 'Banco de dados',
-  runtime: 'Execução',
-  promise: 'Assíncrono',
-  boundary: 'Interface',
-  action: 'Operação',
-};
 
 interface SettingsErrorLogsSectionProps {
   hasActiveWorkspace: boolean;
@@ -29,27 +22,16 @@ interface SettingsErrorLogsSectionProps {
   onClearErrorLogs: () => Promise<void>;
 }
 
-/**
- * Seção de visualização, filtro, cópia e limpeza de registros de erro locais e da nuvem.
- */
+/** Seção de visualização, filtro, cópia e limpeza de registros de erro locais e da nuvem. */
 export function SettingsErrorLogsSection({
-  hasActiveWorkspace,
-  canManageCloudLogs,
-  currentBuildId,
-  mergedErrorLogs,
-  filteredErrorLogs,
-  errorSearch,
-  setErrorSearch,
-  errorSourceFilter,
-  setErrorSourceFilter,
-  expandedErrorIds,
-  setExpandedErrorIds,
-  copiedErrorLog,
-  clearingErrorLogs,
-  errorLogFeedback,
-  onCopyErrorLogs,
-  onClearErrorLogs,
+  hasActiveWorkspace, canManageCloudLogs, currentBuildId, mergedErrorLogs, filteredErrorLogs,
+  errorSearch, setErrorSearch, errorSourceFilter, setErrorSourceFilter,
+  expandedErrorIds, setExpandedErrorIds, copiedErrorLog, clearingErrorLogs,
+  errorLogFeedback, onCopyErrorLogs, onClearErrorLogs,
 }: SettingsErrorLogsSectionProps) {
+  const handleToggleExpand = (entryId: string) =>
+    setExpandedErrorIds((prev) => ({ ...prev, [entryId]: !prev[entryId] }));
+
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -75,17 +57,8 @@ export function SettingsErrorLogsSection({
             onClick={() => void onCopyErrorLogs()}
             className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap disabled:opacity-50"
           >
-            {copiedErrorLog ? (
-              <>
-                <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                Copiado
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5 shrink-0" />
-                Copiar log
-              </>
-            )}
+            {copiedErrorLog ? <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" /> : <Copy className="w-3.5 h-3.5 shrink-0" />}
+            {copiedErrorLog ? 'Copiado' : 'Copiar log'}
           </button>
           <button
             type="button"
@@ -142,79 +115,14 @@ export function SettingsErrorLogsSection({
         </div>
       ) : (
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg max-h-[420px] overflow-y-auto">
-          {filteredErrorLogs.map((entry) => {
-            const isExpanded = Boolean(expandedErrorIds[entry.id]);
-            return (
-              <div key={entry.id} className="p-3.5 space-y-1.5 border-l-2 border-l-red-500">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="font-semibold text-slate-800">
-                      {SOURCE_LABELS[entry.source] ?? entry.source}
-                    </span>
-                    {entry.operation && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono text-slate-700">{entry.operation}</span>
-                      </>
-                    )}
-                    {entry.userEmail && (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span className="font-mono truncate">{entry.userEmail}</span>
-                      </>
-                    )}
-                  </div>
-                  <span className="font-mono shrink-0">
-                    {new Date(entry.createdAtMs).toLocaleString('pt-BR')}
-                  </span>
-                </div>
-
-                <p className="text-sm font-medium text-slate-900 break-words">{entry.message}</p>
-
-                {entry.path && (
-                  <p className="font-mono text-xs text-slate-600 break-all">Caminho: {entry.path}</p>
-                )}
-
-                {(entry.details || entry.buildId) && (
-                  <div className="pt-1 flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] text-slate-400">
-                      {entry.origin === 'cloud' ? 'Nuvem' : 'Local'} · Build {entry.buildId || 'dev'}
-                    </span>
-                    {entry.details && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedErrorIds((prev) => ({
-                            ...prev,
-                            [entry.id]: !prev[entry.id],
-                          }))
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-900 whitespace-nowrap"
-                      >
-                        {isExpanded ? (
-                          <>
-                            <ChevronUp className="w-3.5 h-3.5 shrink-0" />
-                            Ocultar detalhes
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                            Ver detalhes
-                          </>
-                        )}
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {isExpanded && entry.details && (
-                  <pre className="mt-2 p-2.5 bg-slate-50 border border-slate-200 rounded text-[11px] font-mono text-slate-700 whitespace-pre-wrap break-all overflow-x-auto">
-                    {entry.details}
-                  </pre>
-                )}
-              </div>
-            );
-          })}
+          {filteredErrorLogs.map((entry) => (
+            <ErrorLogEntryItem
+              key={entry.id}
+              entry={entry}
+              isExpanded={Boolean(expandedErrorIds[entry.id])}
+              onToggleExpand={handleToggleExpand}
+            />
+          ))}
         </div>
       )}
     </div>
