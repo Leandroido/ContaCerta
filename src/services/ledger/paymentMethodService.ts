@@ -5,37 +5,29 @@ import { collection, deleteDoc, doc, serverTimestamp, setDoc, updateDoc } from '
 import { db, handleFirestoreError, OperationType } from '@/src/services/firebase';
 import type { LedgerSessionCtx } from '@/src/services/ledger/ledgerTypes';
 import type { WorkspacePaymentMethod, WorkspacePaymentMethodInput } from '@/src/types/ledger';
-import { validatePaymentMethodInput } from '@/src/utils/ledger';
+import {
+  assertValidPaymentMethodCreate,
+  assertValidPaymentMethodUpdate,
+  buildCreatedPaymentMethod,
+} from '@/src/utils/paymentMethodHelpers';
 
 /** Cria uma nova forma de pagamento da empresa. */
 export async function createPaymentMethodRecord(
   ctx: LedgerSessionCtx,
   input: WorkspacePaymentMethodInput
 ): Promise<WorkspacePaymentMethod> {
-  const check = validatePaymentMethodInput(input, Array.from(ctx.maps.paymentMethods.values()));
-  if (!check.valid) throw new Error(check.errors[0]);
-
+  const sanitized = assertValidPaymentMethodCreate(input, ctx.maps.paymentMethods.values());
   const basePath = `workspaces/${ctx.workspaceId}`;
   const ref = doc(collection(db, basePath, 'paymentMethods'));
+
   try {
     await setDoc(ref, {
       ownerId: ctx.uid,
-      code: check.sanitized.code,
-      label: check.sanitized.label,
-      active: check.sanitized.active,
+      ...sanitized,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    const now = Date.now();
-    const created: WorkspacePaymentMethod = {
-      id: ref.id,
-      ownerId: ctx.uid,
-      code: check.sanitized.code,
-      label: check.sanitized.label,
-      active: check.sanitized.active,
-      createdAtMs: now,
-      updatedAtMs: now,
-    };
+    const created = buildCreatedPaymentMethod(ref.id, ctx.uid, sanitized, Date.now());
     ctx.maps.paymentMethods.set(ref.id, created);
     ctx.emitters.paymentMethods();
     return created;
@@ -50,40 +42,22 @@ export async function updatePaymentMethodRecord(
   methodId: string,
   input: WorkspacePaymentMethodInput
 ): Promise<void> {
-  const existing = ctx.maps.paymentMethods.get(methodId);
-  if (!existing) throw new Error('Forma de pagamento não encontrada.');
-
-  const check = validatePaymentMethodInput(
+  const { existing, sanitized } = assertValidPaymentMethodUpdate(
+    methodId,
     input,
-    Array.from(ctx.maps.paymentMethods.values()),
-    methodId
+    ctx.maps.paymentMethods,
+    ctx.maps.payments.values()
   );
-  if (!check.valid) throw new Error(check.errors[0]);
-
-  if (existing.code !== check.sanitized.code) {
-    const hasHistoricalPayments = Array.from(ctx.maps.payments.values()).some(
-      (p) => p.method === existing.code
-    );
-    if (hasHistoricalPayments) {
-      throw new Error(
-        'O código desta forma de pagamento não pode ser alterado porque já existem pagamentos registrados com ele; edite apenas o nome de exibição.'
-      );
-    }
-  }
 
   const basePath = `workspaces/${ctx.workspaceId}`;
   try {
     await updateDoc(doc(db, basePath, 'paymentMethods', methodId), {
-      code: check.sanitized.code,
-      label: check.sanitized.label,
-      active: check.sanitized.active,
+      ...sanitized,
       updatedAt: serverTimestamp(),
     });
     ctx.maps.paymentMethods.set(methodId, {
       ...existing,
-      code: check.sanitized.code,
-      label: check.sanitized.label,
-      active: check.sanitized.active,
+      ...sanitized,
       updatedAtMs: Date.now(),
     });
     ctx.emitters.paymentMethods();
