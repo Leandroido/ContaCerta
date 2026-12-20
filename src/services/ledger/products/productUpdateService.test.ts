@@ -48,4 +48,57 @@ describe('productUpdateService', () => {
     expect(ctx.maps.products.get('p1')?.showInSales).toBe(false);
     expect(ctx.emitters.products).toHaveBeenCalledTimes(1);
   });
+
+  it('valida entrada inválida, salva campos opcionais de receita/kit, emite kitItems e propaga erro', async () => {
+    const ctx = {
+      workspaceId: 'w1',
+      uid: 'u1',
+      maps: { products: new Map() },
+      emitters: { products: vi.fn(), kitItems: vi.fn() },
+    } as unknown as LedgerSessionCtx;
+
+    await expect(
+      updateProductRecord(ctx, 'p2', {
+        name: '', sku: '', category: 'Geral', unit: 'un', unitPriceCents: 100, active: true,
+      })
+    ).rejects.toThrow();
+
+    collectAffectedKitUpdates.mockReturnValueOnce({
+      ops: [],
+      updatedKitProducts: [],
+      updatedKitItems: [{ id: 'ki1' } as never],
+    });
+
+    await updateProductRecord(ctx, 'p2', {
+      name: 'Kit Festa',
+      sku: 'KF1',
+      category: 'Kits',
+      unit: 'cx',
+      unitPriceCents: 5000,
+      costPriceCents: 2500,
+      recipeYield: 2,
+      recipeNotes: 'Embalar bem',
+      recipeCompleted: true,
+      isKit: true,
+      kitPricingMode: 'sum',
+      showInSales: true,
+      active: true,
+    });
+
+    const saved = ctx.maps.products.get('p2');
+    expect(saved?.costPriceCents).toBe(2500);
+    expect(saved?.recipeYield).toBe(2);
+    expect(saved?.recipeNotes).toBe('Embalar bem');
+    expect(saved?.recipeCompleted).toBe(true);
+    expect(saved?.isKit).toBe(true);
+    expect(saved?.kitPricingMode).toBe('sum');
+    expect(ctx.emitters.kitItems).toHaveBeenCalledTimes(1);
+
+    commitChunkedOps.mockRejectedValueOnce(new Error('firestore fail'));
+    await expect(
+      updateProductRecord(ctx, 'p2', {
+        name: 'Kit Festa', sku: 'KF1', category: 'Kits', unit: 'cx', unitPriceCents: 5000, active: true,
+      })
+    ).rejects.toThrow('firestore fail');
+  });
 });

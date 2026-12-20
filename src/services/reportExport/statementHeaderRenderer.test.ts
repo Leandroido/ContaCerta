@@ -23,4 +23,29 @@ describe('renderStatementHeader', () => {
     expect(fillText).toHaveBeenCalledWith('LC', expect.any(Number), expect.any(Number));
     expect(fillText).toHaveBeenCalledWith('Relatório de Conta · Pix: pix@loja.com', expect.any(Number), expect.any(Number));
   });
+
+  it('desenha logo proporcional sem Pix, sem contato e limita saldo negativo a zero', () => {
+    const fillText = vi.fn();
+    const drawImage = vi.fn();
+    const ctx = {
+      fillStyle: '', strokeStyle: '', lineWidth: 1, font: '', textAlign: 'left',
+      beginPath: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(), quadraticCurveTo: vi.fn(),
+      closePath: vi.fn(), fill: vi.fn(), stroke: vi.fn(), fillText, drawImage,
+    } as unknown as CanvasRenderingContext2D;
+    const layout: PreparedStatementLayout = {
+      customerNameLines: ['Ana'], contactLines: [], preparedRows: [],
+      brandingBlockH: 58, headerTotalH: 150, sectionTitleH: 38, tableHeaderH: 42, rowsTotalH: 0, totalHeight: 350,
+    };
+    const logo = { width: 320, height: 80 } as HTMLImageElement;
+
+    const nextY = renderStatementHeader({
+      ctx, layout, companyDisplayName: 'Doceria', companyInitials: 'DC',
+      companyPixKey: '', logoImage: logo, balanceDueCents: -500,
+    });
+
+    expect(nextY).toBe(52 + 150 + 24);
+    expect(drawImage).toHaveBeenCalledWith(logo, expect.any(Number), expect.any(Number), 160, 40);
+    expect(fillText).toHaveBeenCalledWith('Relatório de Conta', expect.any(Number), expect.any(Number));
+    expect(fillText).toHaveBeenCalledWith(expect.stringContaining('0,00'), expect.any(Number), expect.any(Number));
+  });
 });

@@ -44,4 +44,68 @@ describe('useProductsDerived', () => {
     });
     expect(result.current.filteredProducts.map((p) => p.id)).toEqual(['p1']);
   });
+
+  it('indexa recipeItems e kitItems, filtra inativos e prioriza custo calculado da receita', () => {
+    const { result } = renderHook(() =>
+      useProductsDerived({
+        products,
+        categories: [],
+        customUnits: [],
+        recipeItems: [
+          {
+            id: 'ri1',
+            ownerId: 'u1',
+            productId: 'p1',
+            ingredientId: 'i1',
+            ingredientNameSnapshot: 'Farinha',
+            quantity: 0.5,
+            unit: 'kg',
+            createdAtMs: 1,
+            updatedAtMs: 1,
+          },
+        ],
+        kitItems: [
+          {
+            id: 'ki1',
+            ownerId: 'u1',
+            kitProductId: 'p2',
+            componentProductId: 'p1',
+            componentProductNameSnapshot: 'Pão',
+            componentUnitSnapshot: 'un',
+            quantity: 2,
+            createdAtMs: 1,
+            updatedAtMs: 1,
+          },
+        ],
+        form: { ...EMPTY_PRODUCT_FORM, priceText: '10,00', manualCostText: 'inv', recipeYieldText: '2' },
+        recipeRows: [{ key: 'r1', ingredientId: 'i1', quantityText: '1', unit: 'kg' }],
+        ingredientsById: new Map([
+          [
+            'i1',
+            {
+              id: 'i1',
+              ownerId: 'u1',
+              name: 'Farinha',
+              unit: 'kg',
+              packageQuantity: 1,
+              packagePriceCents: 600,
+              notes: '',
+              createdAtMs: 1,
+              updatedAtMs: 1,
+            },
+          ],
+        ]),
+      })
+    );
+
+    expect(result.current.recipeItemsByProductId.get('p1')).toHaveLength(1);
+    expect(result.current.kitItemsByKitId.get('p2')).toHaveLength(1);
+    expect(result.current.effectiveDraftCostCents).toBe(300);
+
+    act(() => result.current.setStatusFilter('inactive'));
+    expect(result.current.filteredProducts.map((p) => p.id)).toEqual(['p2']);
+
+    act(() => result.current.setSearch('inexistente'));
+    expect(result.current.filteredProducts).toHaveLength(0);
+  });
 });
