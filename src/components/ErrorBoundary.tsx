@@ -1,14 +1,18 @@
-import React from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { recordErrorLog } from '@/src/services/errorLogService';
+
+interface Props {
+  children: ReactNode;
+}
 
 interface State {
   hasError: boolean;
   message: string;
 }
 
-export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
-  constructor(props: { children: React.ReactNode }) {
+export class ErrorBoundary extends Component<Props, State> {
+  constructor(props: Props) {
     super(props);
     this.state = { hasError: false, message: '' };
   }
@@ -28,7 +32,7 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
     return { hasError: true, message };
   }
 
-  componentDidCatch(error: Error, errorInfo: React.ErrorInfo): void {
+  componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     let isFirestorePayload = false;
     try {
       const parsed = JSON.parse(error.message) as { error?: string; operationType?: string };
