@@ -79,4 +79,80 @@ describe('serviceWorkerHelpers', () => {
     expect(postMessage).toHaveBeenCalledWith({ type: 'SKIP_WAITING' });
     expect(onActivated).toHaveBeenCalledTimes(1);
   });
+
+  it('trata ausência ou erro de caches e falhas ao remover Service Workers em dev', async () => {
+    vi.stubGlobal('caches', undefined);
+    await expect(clearStalePrecache()).resolves.toBeUndefined();
+
+    vi.stubGlobal('caches', {
+      keys: vi.fn().mockRejectedValue(new Error('cache blocked')),
+      delete: vi.fn(),
+    });
+    await expect(clearStalePrecache()).resolves.toBeUndefined();
+
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn().mockResolvedValue([{ unregister: vi.fn().mockRejectedValue(new Error('fail')) }]),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    await expect(unregisterAllServiceWorkersInDev()).resolves.toBeUndefined();
+
+    Object.defineProperty(navigator, 'serviceWorker', {
+      configurable: true,
+      value: {
+        getRegistrations: vi.fn().mockRejectedValue(new Error('sw blocked')),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+    await expect(unregisterAllServiceWorkersInDev()).resolves.toBeUndefined();
+  });
+
+  it('aguarda worker em instalação até installed, redundant, ausente ou timeout', async () => {
+    vi.useFakeTimers();
+    const emptyReg = { waiting: null, installing: null } as unknown as ServiceWorkerRegistration;
+    await expect(waitForInstallingWorker(emptyReg, 50)).resolves.toBeNull();
+
+    let stateListener: (() => void) | undefined;
+    const installingInstalled = {
+      state: 'installing',
+      addEventListener: vi.fn((_ev: string, cb: () => void) => {
+        stateListener = cb;
+      }),
+      removeEventListener: vi.fn(),
+    } as unknown as ServiceWorker;
+    const regInstalled = { waiting: null, installing: installingInstalled } as unknown as ServiceWorkerRegistration;
+    const installedPromise = waitForInstallingWorker(regInstalled, 500);
+    Object.assign(installingInstalled, { state: 'installed' });
+    stateListener?.();
+    await expect(installedPromise).resolves.toBe(installingInstalled);
+
+    let redundantListener: (() => void) | undefined;
+    const installingRedundant = {
+      state: 'installing',
+      addEventListener: vi.fn((_ev: string, cb: () => void) => {
+        redundantListener = cb;
+      }),
+      removeEventListener: vi.fn(),
+    } as unknown as ServiceWorker;
+    const regRedundant = { waiting: null, installing: installingRedundant } as unknown as ServiceWorkerRegistration;
+    const redundantPromise = waitForInstallingWorker(regRedundant, 500);
+    Object.assign(installingRedundant, { state: 'redundant' });
+    redundantListener?.();
+    await expect(redundantPromise).resolves.toBeNull();
+
+    const installingTimeout = {
+      state: 'installing',
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    } as unknown as ServiceWorker;
+    const regTimeout = { waiting: null, installing: installingTimeout } as unknown as ServiceWorkerRegistration;
+    const timeoutPromise = waitForInstallingWorker(regTimeout, 100);
+    vi.advanceTimersByTime(100);
+    await expect(timeoutPromise).resolves.toBeNull();
+    vi.useRealTimers();
+  });
 });

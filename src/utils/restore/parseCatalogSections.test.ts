@@ -82,4 +82,63 @@ describe('parseCatalogCsvSection', () => {
       })
     ).toBe(false);
   });
+
+  it('aplica fallbacks em empresa, categoria, unidade sem conversão e forma de pagamento inativa', () => {
+    const warnings: string[] = [];
+    const result = createEmptyBackupResult(warnings);
+
+    parseCatalogCsvSection('EMPRESA', {
+      headers: ['id', 'owner_id', 'name', 'pix_key', 'created_at_ms', 'updated_at_ms'],
+      cells: ['ws_2', 'u_1', '', '', '', ''],
+      rowNum: 2,
+      result,
+      warnings,
+    });
+    expect(result.workspace?.name).toBe('Empresa Importada');
+    expect(result.workspace?.createdAtMs).toBeGreaterThan(0);
+    expect(result.workspace?.updatedAtMs).toBeGreaterThan(0);
+
+    parseCatalogCsvSection('CATEGORIAS', {
+      headers: ['id', 'name', 'owner_id', 'created_at_ms', 'updated_at_ms'],
+      cells: ['cat_2', 'Doces', 'u_1', '', ''],
+      rowNum: 3,
+      result,
+      warnings,
+    });
+    expect(result.categories[0]?.createdAtMs).toBeGreaterThan(0);
+    expect(result.categories[0]?.updatedAtMs).toBeGreaterThan(0);
+
+    parseCatalogCsvSection('UNIDADES_PERSONALIZADAS', {
+      headers: [],
+      cells: ['cu_2', 'fd', '', 'u_legacy'],
+      rowNum: 4,
+      result,
+      warnings,
+    });
+    const cu2 = result.customUnits[0];
+    expect(cu2?.label).toBe('fd');
+    expect(cu2?.ownerId).toBe('u_legacy');
+    expect(cu2?.conversionQuantity).toBeUndefined();
+
+    parseCatalogCsvSection('UNIDADES_PERSONALIZADAS', {
+      headers: ['id', 'code', 'label', 'conversion_quantity', 'conversion_base_unit', 'owner_id', 'created_at_ms', 'updated_at_ms'],
+      cells: ['cu_3', 'bd', 'Balde', '10', 'bd', 'u_1', '', ''],
+      rowNum: 5,
+      result,
+      warnings,
+    });
+    expect(result.customUnits[1]?.conversionBaseUnit).toBeUndefined();
+    expect(result.customUnits[1]?.createdAtMs).toBeGreaterThan(0);
+
+    parseCatalogCsvSection('FORMAS_PAGAMENTO', {
+      headers: ['id', 'code', 'label', 'active', 'owner_id', 'created_at_ms', 'updated_at_ms'],
+      cells: ['pm_2', '', 'Cartão Débito', 'false', 'u_1', '', ''],
+      rowNum: 6,
+      result,
+      warnings,
+    });
+    expect(result.paymentMethods[0]?.code).toBeTruthy();
+    expect(result.paymentMethods[0]?.active).toBe(false);
+    expect(result.paymentMethods[0]?.createdAtMs).toBeGreaterThan(0);
+  });
 });

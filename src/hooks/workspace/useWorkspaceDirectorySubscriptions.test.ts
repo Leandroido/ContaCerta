@@ -60,4 +60,80 @@ describe('useWorkspaceDirectorySubscriptions', () => {
     expect(result.current.ready).toBe(true);
     expect(result.current.memberships).toEqual(memberships);
   });
+
+  it('limpa dados quando deslogado, dispensa convites sem e-mail e encaminha erros ativos', () => {
+    const onListenerError = vi.fn();
+    let capturedMemError: ((err: Error) => void) | undefined;
+    let capturedMemData: ((list: UserMembership[]) => void) | undefined;
+    let capturedInvError: ((err: Error) => void) | undefined;
+    const unsubMem = vi.fn();
+    const unsubInv = vi.fn();
+
+    const { result: loggedOut } = renderHook(() =>
+      useWorkspaceDirectorySubscriptions({
+        authReady: false,
+        uid: null,
+        hasUser: false,
+        emailVerified: false,
+        userEmail: null,
+        userEmailLower: '',
+        onListenerError,
+      })
+    );
+    expect(loggedOut.current.ready).toBe(false);
+    expect(subscribeUserMemberships).not.toHaveBeenCalled();
+
+    subscribeUserMemberships.mockImplementation(
+      (_uid: string, onData: (list: UserMembership[]) => void, onError: (err: Error) => void) => {
+        capturedMemData = onData;
+        capturedMemError = onError;
+        onData([]);
+        return unsubMem;
+      }
+    );
+    subscribePendingInvites.mockImplementation(
+      (_email: string, onData: (list: WorkspaceInvite[]) => void, onError: (err: Error) => void) => {
+        capturedInvError = onError;
+        onData([]);
+        return unsubInv;
+      }
+    );
+
+    const noEmailHook = renderHook(() =>
+      useWorkspaceDirectorySubscriptions({
+        authReady: true,
+        uid: 'u_no_email',
+        hasUser: true,
+        emailVerified: true,
+        userEmail: '',
+        userEmailLower: '',
+        onListenerError,
+      })
+    );
+    expect(noEmailHook.result.current.ready).toBe(true);
+    expect(subscribePendingInvites).not.toHaveBeenCalled();
+
+    const activeHook = renderHook(() =>
+      useWorkspaceDirectorySubscriptions({
+        authReady: true,
+        uid: 'u_2',
+        hasUser: true,
+        emailVerified: true,
+        userEmail: 'a@b.com',
+        userEmailLower: 'a@b.com',
+        onListenerError,
+      })
+    );
+    capturedMemError?.(new Error('mem-error'));
+    capturedInvError?.(new Error('inv-error'));
+    expect(onListenerError).toHaveBeenCalledTimes(2);
+
+    activeHook.unmount();
+    expect(unsubMem).toHaveBeenCalled();
+    expect(unsubInv).toHaveBeenCalled();
+
+    capturedMemData?.([{ workspaceId: 'ws_late', workspaceName: 'Late', role: 'viewer', joinedAtMs: 1 }]);
+    capturedMemError?.(new Error('late-error'));
+    expect(onListenerError).toHaveBeenCalledTimes(2);
+  });
 });

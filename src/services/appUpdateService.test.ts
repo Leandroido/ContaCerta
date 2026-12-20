@@ -47,4 +47,67 @@ describe('appUpdateService', () => {
     expect(mocks.unregisterAllServiceWorkersInDev).toHaveBeenCalledTimes(1);
     expect(mocks.registerSW).not.toHaveBeenCalled();
   });
+
+  it('inicializa em produção, conecta callbacks de SW, eventos de janela e handler de atualização', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.getAppBuildId.mockReturnValue('build-1');
+    mocks.getPendingBuildUpdate.mockReturnValue('build-2');
+    vi.stubEnv('DEV', false);
+
+    let swOptions: {
+      onRegisteredSW?: (url: string, reg?: ServiceWorkerRegistration) => void;
+      onNeedRefresh?: () => void;
+      onNeedReload?: () => void;
+    } = {};
+    mocks.registerSW.mockImplementation((opts) => {
+      swOptions = opts;
+    });
+
+    let applyHandler: (() => Promise<void>) | undefined;
+    mocks.setApplyUpdateHandler.mockImplementation((fn: () => Promise<void>) => {
+      applyHandler = fn;
+    });
+
+    const addWindowListener = vi.spyOn(window, 'addEventListener');
+    const mod = await import('@/src/services/appUpdateService');
+    mod.initAppBuildUpdater();
+
+    expect(mocks.registerSW).toHaveBeenCalledWith(expect.objectContaining({ immediate: true }));
+    expect(mocks.checkForNewBuildUpdate).toHaveBeenCalledWith(expect.objectContaining({ currentBuildId: 'build-1' }), true);
+
+    const fakeReg = {} as ServiceWorkerRegistration;
+    swOptions.onRegisteredSW?.('/sw.js', fakeReg);
+    swOptions.onNeedRefresh?.();
+    swOptions.onNeedReload?.();
+
+    await applyHandler?.();
+    expect(mocks.applyBuildUpdateFlow).toHaveBeenCalledWith(expect.anything(), 'build-2');
+
+    mocks.getPendingBuildUpdate.mockReturnValue(null as unknown as string);
+    mocks.fetchRemoteBuildId.mockResolvedValueOnce('build-3');
+    await applyHandler?.();
+    expect(mocks.applyBuildUpdateFlow).toHaveBeenCalledWith(expect.anything(), 'build-3');
+
+    mocks.fetchRemoteBuildId.mockResolvedValueOnce(null as unknown as string);
+    await applyHandler?.();
+    expect(mocks.applyBuildUpdateFlow).toHaveBeenLastCalledWith(expect.anything(), expect.stringMatching(/^manual_/));
+
+    const callsBeforeEvents = mocks.checkForNewBuildUpdate.mock.calls.length;
+    const visibilityCb = addWindowListener.mock.calls.find(([ev]) => ev === 'visibilitychange')?.[1] as (() => void) | undefined;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    visibilityCb?.();
+    expect(mocks.checkForNewBuildUpdate).toHaveBeenCalledTimes(callsBeforeEvents);
+
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    visibilityCb?.();
+    (addWindowListener.mock.calls.find(([ev]) => ev === 'focus')?.[1] as (() => void) | undefined)?.();
+    (addWindowListener.mock.calls.find(([ev]) => ev === 'online')?.[1] as (() => void) | undefined)?.();
+    vi.advanceTimersByTime(60_000);
+
+    expect(mocks.checkForNewBuildUpdate.mock.calls.length).toBeGreaterThanOrEqual(callsBeforeEvents + 4);
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
 });

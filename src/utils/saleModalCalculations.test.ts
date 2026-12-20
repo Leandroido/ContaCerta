@@ -127,4 +127,47 @@ describe('saleModalCalculations', () => {
     expect(cashRes.exceedsCreditLimit).toBe(false);
     expect(cashRes.projectedBalanceCents).toBe(3000);
   });
+
+  it('usa fallback para produto removido, rejeita percentual inválido e lida com item sem custo', () => {
+    const res = computeSaleModalTotals({
+      rows: [
+        { key: 'r1', productId: 'removed', fallbackName: 'Item Antigo', quantityText: 'abc', unitPriceText: 'inv' },
+        { key: 'r2', productId: '', quantityText: '1', unitPriceText: '10,00' },
+      ],
+      mergedProducts: [],
+      discountMode: 'percent',
+      discountText: '150',
+      editingSale: {
+        id: 's_cancel',
+        ownerId: 'u1',
+        customerId: 'c1',
+        customerNameSnapshot: 'Maria',
+        saleDate: '2026-12-01',
+        dueDate: '2026-12-30',
+        discountCents: 0,
+        totalCents: 5000,
+        itemCount: 1,
+        status: 'cancelled',
+        notes: '',
+        createdAtMs: 1,
+        updatedAtMs: 1,
+      },
+      customerId: 'c1',
+      selectedSummary: null,
+      isCashSale: false,
+    });
+
+    expect(res.hasInvalidUnitPrice).toBe(true);
+    expect(res.computedItems).toHaveLength(1);
+    expect(res.computedItems[0]).toMatchObject({
+      productNameSnapshot: 'Item Antigo',
+      unitSnapshot: 'un',
+      quantity: 0,
+      unitPriceCents: 0,
+    });
+    expect(res.discountInvalid).toBe(true);
+    expect(res.hasAnyCostPreview).toBe(false);
+    expect(res.projectedBalanceCents).toBe(0);
+    expect(res.exceedsCreditLimit).toBe(false);
+  });
 });

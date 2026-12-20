@@ -129,4 +129,37 @@ describe('useProductsCatalogPersistence', () => {
     expect(setters.setViewTab).not.toHaveBeenCalled();
     expect(setters.setModalOpen).not.toHaveBeenCalled();
   });
+
+  it('ignora propriedades individuais com tipo inválido ou ausentes no snapshot salvo', () => {
+    sessionStorage.setItem(
+      'contacerta:catalog:products',
+      JSON.stringify({
+        viewTab: 'other',
+        modalOpen: 'yes',
+        duplicatingProduct: 1,
+        convertingFromKit: 0,
+        kitModalOpen: 'no',
+        form: 'bad',
+        recipeRows: 'bad',
+        showInlineIngForm: 'no',
+        inlineIngForm: null,
+        ingModalOpen: 'no',
+        ingForm: null,
+        forceLogHistory: 'no',
+        purchaseModalOpen: 'no',
+        quickHistoryFormOpen: 'no',
+        quickHistoryPriceText: 99,
+        quickHistoryQtyText: 1,
+        quickHistoryDate: 2026,
+        quickHistoryNotes: 0,
+      })
+    );
+
+    const setters = createSetters();
+    renderHook(() => useProductsCatalogPersistence(baseState, setters));
+
+    for (const fn of Object.values(setters)) {
+      expect(fn).not.toHaveBeenCalled();
+    }
+  });
 });

@@ -43,4 +43,76 @@ describe('parseSaleItemPaymentCsvSection', () => {
     expect(result.payments[0]?.method).toBe('pix');
     expect(warnings).toHaveLength(1);
   });
+
+  it('retorna false para seção desconhecida e aplica defaults em registros parciais ou inválidos', () => {
+    const warnings: string[] = [];
+    const result = createEmptyBackupResult(warnings);
+
+    expect(
+      parseSaleItemPaymentCsvSection('OUTRA_SECAO', {
+        headers: [],
+        cells: [],
+        rowNum: 1,
+        result,
+        warnings,
+      })
+    ).toBe(false);
+
+    expect(
+      parseSaleItemPaymentCsvSection('ITENS_VENDIDOS', {
+        headers: ['id', 'sale_id', 'product_id'],
+        cells: ['', 's_1', 'p_1'],
+        rowNum: 2,
+        result,
+        warnings,
+      })
+    ).toBe(true);
+    expect(warnings).toHaveLength(1);
+
+    parseSaleItemPaymentCsvSection('ITENS_VENDIDOS', {
+      headers: [
+        'id', 'sale_id', 'customer_id', 'product_id', 'product_name_snapshot',
+        'unit_snapshot', 'quantity', 'unit_price_cents', 'subtotal_cents',
+        'unit_cost_cents', 'cost_subtotal_cents', 'sale_date', 'due_date', 'owner_id', 'created_at_ms',
+      ],
+      cells: ['si_2', 's_1', 'c_1', 'p_1', 'Pão', '', '0', '500', '', '', '', '', '', 'u_1', ''],
+      rowNum: 3,
+      result,
+      warnings,
+    });
+
+    const parsedItem = result.saleItems[0];
+    expect(parsedItem?.unitSnapshot).toBe('un');
+    expect(parsedItem?.quantity).toBe(1);
+    expect(parsedItem?.subtotalCents).toBe(0);
+    expect(parsedItem?.saleDate).toBe('2026-01-01');
+    expect(parsedItem?.dueDate).toBe('2026-01-01');
+    expect(parsedItem?.unitCostCents).toBeUndefined();
+    expect(parsedItem?.costSubtotalCents).toBeUndefined();
+
+    parseSaleItemPaymentCsvSection('ITENS_VENDIDOS', {
+      headers: [
+        'id', 'sale_id', 'customer_id', 'product_id', 'product_name_snapshot',
+        'unit_snapshot', 'quantity', 'unit_price_cents', 'subtotal_cents',
+      ],
+      cells: ['si_3', 's_1', 'c_1', 'p_1', 'Café', 'kg', '2', '450', ''],
+      rowNum: 4,
+      result,
+      warnings,
+    });
+    expect(result.saleItems[1]?.subtotalCents).toBe(900);
+
+    parseSaleItemPaymentCsvSection('PAGAMENTOS', {
+      headers: ['id', 'customer_id', 'amount_cents', 'fmt', 'payment_date', 'method', 'notes', 'owner_id', 'created_at_ms'],
+      cells: ['pay_2', 'c_1', '800', '', 'data-invalida', '', 'Obs', 'u_1', ''],
+      rowNum: 4,
+      result,
+      warnings,
+    });
+
+    const parsedPayment = result.payments[0];
+    expect(parsedPayment?.paymentDate).toBe('2026-01-01');
+    expect(parsedPayment?.method).toBe('dinheiro');
+    expect(parsedPayment?.createdAtMs).toBeGreaterThan(0);
+  });
 });

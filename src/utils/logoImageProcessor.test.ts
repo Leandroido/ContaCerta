@@ -59,4 +59,120 @@ describe('logoImageProcessor', () => {
     expect(compressImageToLogoDataUrl(img, 'data:image/png;base64,AAA')).toBe(compactJpeg);
     expect(createCanvasMock).toHaveBeenCalledWith('canvas');
   });
+
+  it('returns PNG directly when within limit and handles missing 2d context', () => {
+    const compactPng = 'data:image/png;base64,AAAA';
+    const rawValidUrl = 'data:image/png;base64,BBBB';
+
+    vi.spyOn(document, 'createElement').mockImplementationOnce(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage: vi.fn() }),
+      toDataURL: () => compactPng,
+    }) as unknown as HTMLCanvasElement);
+    expect(compressImageToLogoDataUrl({ width: 100, height: 50 } as HTMLImageElement, rawValidUrl)).toBe(compactPng);
+
+    vi.spyOn(document, 'createElement').mockImplementationOnce(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => null,
+    }) as unknown as HTMLCanvasElement);
+    expect(compressImageToLogoDataUrl({ width: 100, height: 50 } as HTMLImageElement, rawValidUrl)).toBe(rawValidUrl);
+
+    vi.spyOn(document, 'createElement').mockImplementationOnce(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => null,
+    }) as unknown as HTMLCanvasElement);
+    expect(() => compressImageToLogoDataUrl({ width: 100, height: 50 } as HTMLImageElement, 'invalid-url')).toThrow(
+      'Não foi possível processar a imagem no navegador.'
+    );
+  });
+
+  it('throws when PNG, WebP and JPEG all exceed safe cloud limit', () => {
+    const oversized = `data:image/jpeg;base64,${'A'.repeat(MAX_CLOUD_LOGO_SAFE_LENGTH + 50)}`;
+    vi.spyOn(document, 'createElement').mockImplementation(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage: vi.fn(), fillRect: vi.fn(), fillStyle: '' }),
+      toDataURL: () => oversized,
+    }) as unknown as HTMLCanvasElement);
+
+    expect(() => compressImageToLogoDataUrl({ width: 400, height: 200 } as HTMLImageElement, 'data:image/png;base64,A')).toThrow(
+      'grande demais para salvar na nuvem'
+    );
+  });
+
+  it('handles FileReader errors, empty results, Image errors and successful canvas compression', async () => {
+    const file = new File(['abc'], 'logo.png', { type: 'image/png' });
+
+    class ErrorFileReader {
+      result: string | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.onerror?.();
+      }
+    }
+    vi.stubGlobal('FileReader', ErrorFileReader);
+    await expect(processLogoFileToDataUrl(file)).rejects.toThrow('Não foi possível ler o arquivo selecionado.');
+
+    class EmptyFileReader {
+      result: ArrayBuffer | null = null;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('FileReader', EmptyFileReader);
+    await expect(processLogoFileToDataUrl(file)).rejects.toThrow('Arquivo de imagem vazio.');
+
+    class ValidFileReader {
+      result = 'data:image/png;base64,AAAA';
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      readAsDataURL() {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('FileReader', ValidFileReader);
+
+    class BrokenImage {
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        this.onerror?.();
+      }
+    }
+    vi.stubGlobal('Image', BrokenImage);
+    await expect(processLogoFileToDataUrl(file)).rejects.toThrow('Formato de imagem não suportado');
+
+    class WorkingImage {
+      width = 100;
+      height = 50;
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      set src(_value: string) {
+        this.onload?.();
+      }
+    }
+    vi.stubGlobal('Image', WorkingImage);
+    vi.spyOn(document, 'createElement').mockImplementationOnce(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({ drawImage: vi.fn() }),
+      toDataURL: () => 'data:image/png;base64,OK',
+    }) as unknown as HTMLCanvasElement);
+    await expect(processLogoFileToDataUrl(file)).resolves.toBe('data:image/png;base64,OK');
+
+    vi.spyOn(document, 'createElement').mockImplementationOnce(() => ({
+      width: 0,
+      height: 0,
+      getContext: () => {
+        throw 'unexpected';
+      },
+    }) as unknown as HTMLCanvasElement);
+    await expect(processLogoFileToDataUrl(file)).rejects.toThrow('Não foi possível processar a imagem no navegador.');
+  });
 });
