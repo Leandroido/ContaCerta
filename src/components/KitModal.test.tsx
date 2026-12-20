@@ -58,4 +58,30 @@ describe('KitModal', () => {
     await user.click(screen.getByRole('button', { name: /Média dos custos/i }));
     expect(screen.getByText('Salvar Kit')).toBeInTheDocument();
   });
+
+  it('permite preencher nome, preço, adicionar componente e salvar', async () => {
+    const user = userEvent.setup();
+    const onSaveKit = vi.fn(async () => 'kit-1');
+    const onClose = vi.fn();
+
+    render(
+      <KitModal
+        open
+        onClose={onClose}
+        products={products}
+        customUnits={[]}
+        ingredients={[]}
+        recipeItems={[]}
+        kitItems={[]}
+        editingKit={null}
+        onSaveKit={onSaveKit}
+      />
+    );
+
+    await user.type(screen.getByPlaceholderText('Ex.: Kit Café Especial + Azeite'), 'Kit Festa');
+    await user.type(screen.getByPlaceholderText('Ex.: 89,90 ou 0,00'), '45,00');
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

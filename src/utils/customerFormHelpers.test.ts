@@ -24,9 +24,19 @@ describe('customerFormHelpers', () => {
     const form = buildCustomerFormFromCustomer(customer);
     expect(form.name).toBe('Ana Paula');
     expect(form.creditLimitText).toBe('250,00');
+
+    const formZero = buildCustomerFormFromCustomer({ ...customer, creditLimitCents: 0 });
+    expect(formZero.creditLimitText).toBe('');
   });
 
   it('valida limite de crédito e gera payload em centavos', () => {
+    const emptyLimit = buildCustomerPayloadFromForm({
+      ...EMPTY_CUSTOMER_FORM,
+      name: 'Ana',
+      creditLimitText: '',
+    });
+    expect('payload' in emptyLimit && emptyLimit.payload.creditLimitCents).toBe(0);
+
     const ok = buildCustomerPayloadFromForm({
       ...EMPTY_CUSTOMER_FORM,
       name: 'Ana',

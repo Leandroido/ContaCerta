@@ -3,7 +3,7 @@ import {
   buildBulkPurchaseHistoryNote,
   getAllowedUnitsForIngredientPurchase,
 } from '@/src/utils/ingredients/ingredientPurchaseHelpers';
-import type { Ingredient, RecipeItem } from '@/src/types/ledger';
+import type { CustomUnit, Ingredient, RecipeItem } from '@/src/types/ledger';
 
 describe('ingredientPurchaseHelpers', () => {
   it('compõe notas padronizadas de compra', () => {
@@ -19,5 +19,16 @@ describe('ingredientPurchaseHelpers', () => {
 
     expect(getAllowedUnitsForIngredientPurchase(ing, recipe)).toEqual(['g', 'kg']);
     expect(getAllowedUnitsForIngredientPurchase(ing, [])).toContain('lt');
+  });
+
+  it('inclui unidades customizadas e garante que a unidade do ingrediente esteja presente', () => {
+    const ing = { id: 'i2', name: 'Essência', unit: 'gota' } as Ingredient;
+    const customUnits: Partial<CustomUnit>[] = [
+      { id: 'cu1', code: 'gota', label: 'Gota', createdAtMs: 1, updatedAtMs: 1 },
+      { id: 'cu2', code: 'frasco', label: 'Frasco', createdAtMs: 1, updatedAtMs: 1 },
+    ];
+    const allowed = getAllowedUnitsForIngredientPurchase(ing, [], customUnits as CustomUnit[]);
+    expect(allowed).toContain('gota');
+    expect(allowed).toContain('frasco');
   });
 });

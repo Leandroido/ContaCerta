@@ -71,4 +71,18 @@ describe('cancelDeleteSaleRecord', () => {
     expect(emitSales).toHaveBeenCalledTimes(1);
     expect(emitSaleItems).toHaveBeenCalledTimes(1);
   });
+
+  it('propaga erro quando updateDoc ou batch.commit falham', async () => {
+    cdMocks.updateDoc.mockRejectedValueOnce(new Error('Erro ao cancelar'));
+    await expect(cancelSaleRecord('ws-1', 's-1')).rejects.toThrow('Erro ao cancelar');
+
+    cdMocks.commit.mockRejectedValueOnce(new Error('Erro ao excluir'));
+    const ctx = {
+      workspaceId: 'ws-1',
+      maps: { sales: new Map(), saleItems: new Map() },
+      emitters: { sales: vi.fn(), saleItems: vi.fn() },
+    } as unknown as LedgerSessionCtx;
+
+    await expect(deleteSaleWithItemsRecord(ctx, 's-1')).rejects.toThrow('Erro ao excluir');
+  });
 });

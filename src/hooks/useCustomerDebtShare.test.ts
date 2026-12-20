@@ -110,4 +110,45 @@ describe('useCustomerDebtShare', () => {
     });
     expect(result.current.actionFeedback).toEqual({ type: 'error', text: 'Falha canvas' });
   });
+
+  it('fecha modal de prévia e propaga feedback de fallback na cópia', async () => {
+    shareMocks.shareStatementViaNavigatorOrPreview.mockResolvedValueOnce({
+      previewUrl: 'blob:preview',
+      pngBlob: new Blob(['img'], { type: 'image/png' }),
+      waUrl: 'https://wa.me/5511999999999',
+      summaryText: 'Resumo',
+      customerName: 'Maria Silva',
+    });
+    shareMocks.copyShareImageOrFallbackText.mockResolvedValueOnce({
+      copiedImage: false,
+      feedback: { type: 'info', text: 'Resumo copiado em texto.' },
+    });
+
+    const { result } = renderHook(() =>
+      useCustomerDebtShare({
+        workspaceName: 'Doce Vida',
+        workspaceLogo: null,
+        balances,
+        sales: [],
+        saleItems: [],
+        payments: [],
+      })
+    );
+
+    await act(async () => {
+      await result.current.shareCustomerDebt('c-1');
+    });
+
+    await act(async () => {
+      await result.current.handleCopyModalImage();
+    });
+
+    expect(result.current.actionFeedback).toEqual({ type: 'info', text: 'Resumo copiado em texto.' });
+
+    act(() => {
+      result.current.closeShareModal();
+    });
+    expect(result.current.shareModal).toBeNull();
+    expect(result.current.copiedImage).toBe(false);
+  });
 });

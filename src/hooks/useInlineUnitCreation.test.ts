@@ -70,4 +70,61 @@ describe('useInlineUnitCreation', () => {
     expect(onCreateUnit).not.toHaveBeenCalled();
     expect(result.current.error).toContain('não pode ser igual');
   });
+
+  it('valida sigla vazia, conversão incompleta, cancelamento e erro de API', async () => {
+    const onCreateUnit = vi.fn().mockRejectedValueOnce(new Error('Erro backend')).mockRejectedValueOnce('falha');
+    const { result } = renderHook(() =>
+      useInlineUnitCreation({
+        enableConversion: true,
+        onCreateUnit,
+        onCreated: vi.fn(),
+      })
+    );
+
+    act(() => {
+      result.current.toggleCreating();
+      result.current.setCode('');
+    });
+    await act(async () => {
+      await result.current.handleSaveCustomUnit();
+    });
+    expect(result.current.error).toBe('Informe a sigla da unidade (ex.: dz, bdj).');
+
+    act(() => {
+      result.current.setCode('cx');
+      result.current.setConversionQtyText('');
+      result.current.setConversionBaseUnit('un');
+    });
+    await act(async () => {
+      await result.current.handleSaveCustomUnit();
+    });
+    expect(result.current.error).toContain('informe o fator numérico e a unidade equivalente');
+
+    act(() => {
+      result.current.setConversionQtyText('10');
+    });
+    await act(async () => {
+      await result.current.handleSaveCustomUnit();
+    });
+    expect(result.current.error).toBe('Erro backend');
+
+    await act(async () => {
+      await result.current.handleSaveCustomUnit();
+    });
+    expect(result.current.error).toBe('Erro ao criar unidade.');
+
+    act(() => {
+      result.current.cancelCreating();
+    });
+    expect(result.current.creating).toBe(false);
+    expect(result.current.error).toBeNull();
+
+    const { result: rNoCallback } = renderHook(() =>
+      useInlineUnitCreation({ enableConversion: false, onCreated: vi.fn() })
+    );
+    await act(async () => {
+      await rNoCallback.current.handleSaveCustomUnit();
+    });
+    expect(rNoCallback.current.saving).toBe(false);
+  });
 });

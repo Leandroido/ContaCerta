@@ -62,4 +62,27 @@ describe('paymentMethodHelpers', () => {
     );
     expect(updated.sanitized.label).toBe('Pix Instantâneo');
   });
+
+  it('lança erro ao criar ou atualizar com campos inválidos ou inexistente', () => {
+    expect(() =>
+      assertValidPaymentMethodCreate({ code: '', label: '', active: true }, [])
+    ).toThrow();
+
+    const methodsMap = new Map<string, WorkspacePaymentMethod>([[baseMethod.id, baseMethod]]);
+    expect(() =>
+      assertValidPaymentMethodUpdate('pm_inexistente', { code: 'cartao', label: 'Cartão', active: true }, methodsMap, [])
+    ).toThrow('Forma de pagamento não encontrada.');
+
+    expect(() =>
+      assertValidPaymentMethodUpdate('pm_pix', { code: '', label: '', active: true }, methodsMap, [])
+    ).toThrow();
+
+    const updatedOtherPayment = assertValidPaymentMethodUpdate(
+      'pm_pix',
+      { code: 'pix_dois', label: 'Pix Dois', active: true },
+      methodsMap,
+      [{ method: 'dinheiro' }]
+    );
+    expect(updatedOtherPayment.sanitized.code).toBe('pix_dois');
+  });
 });

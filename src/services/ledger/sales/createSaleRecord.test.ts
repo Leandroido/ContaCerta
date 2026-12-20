@@ -95,4 +95,34 @@ describe('createSaleRecord', () => {
     expect(emitCustomers).toHaveBeenCalledTimes(1);
     expect(ctx.maps.customers.get('c-1')?.lastContactDate).toBeUndefined();
   });
+
+  it('lança erro quando dados da venda são inválidos ou cliente não é encontrado', async () => {
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: { products: new Map(), paymentMethods: new Map(), customers: new Map() },
+      emitters: { customers: vi.fn() },
+    } as unknown as LedgerSessionCtx;
+
+    await expect(
+      createCreditSaleRecord(ctx, { ...validInput, items: [] })
+    ).rejects.toThrow();
+
+    saleCreateMocks.resolveCustomerForSale.mockResolvedValueOnce(null);
+    await expect(createCreditSaleRecord(ctx, validInput)).rejects.toThrow(
+      'Cliente selecionado não encontrado.'
+    );
+  });
+
+  it('propaga erro via handleFirestoreError quando o commit falha', async () => {
+    saleCreateMocks.commit.mockRejectedValueOnce(new Error('Firebase offline'));
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: { products: new Map(), paymentMethods: new Map(), customers: new Map([['c-1', customer]]) },
+      emitters: { customers: vi.fn() },
+    } as unknown as LedgerSessionCtx;
+
+    await expect(createCreditSaleRecord(ctx, validInput)).rejects.toThrow('Firebase offline');
+  });
 });

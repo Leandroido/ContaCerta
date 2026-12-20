@@ -143,4 +143,38 @@ describe('useSaleSubmission', () => {
     expect(delOpts.onClearPersisted).toHaveBeenCalledTimes(1);
     expect(delOpts.onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('valida desconto BRL, fecha modal ao salvar venda normal e ignora exclusão vazia', async () => {
+    const brlOpts = makeOpts({ discountInvalid: true, discountMode: 'brl' });
+    const { result: rBrl } = renderHook(() => useSaleSubmission(brlOpts));
+    await act(async () => {
+      await rBrl.current.submitSale(false);
+    });
+    expect(brlOpts.setError).toHaveBeenCalledWith('Informe um valor de desconto válido (ex.: 10,00).');
+
+    const normalOpts = makeOpts();
+    const { result: rNorm } = renderHook(() => useSaleSubmission(normalOpts));
+    await act(async () => {
+      await rNorm.current.submitSale(false);
+    });
+    expect(normalOpts.onCreateSale).toHaveBeenCalled();
+    expect(normalOpts.onClose).toHaveBeenCalledTimes(1);
+
+    const emptyDelOpts = makeOpts({ editingSale: null });
+    const { result: rEmptyDel } = renderHook(() => useSaleSubmission(emptyDelOpts));
+    await act(async () => {
+      await rEmptyDel.current.handleDelete();
+    });
+    expect(emptyDelOpts.setError).not.toHaveBeenCalled();
+
+    const cashFailOpts = makeOpts({
+      isCashSale: true,
+      onCreateSale: vi.fn().mockRejectedValueOnce('raw-cash-error'),
+    });
+    const { result: rCashFail } = renderHook(() => useSaleSubmission(cashFailOpts));
+    await act(async () => {
+      await rCashFail.current.submitSale(false);
+    });
+    expect(cashFailOpts.setError).toHaveBeenCalledWith('Erro ao registrar venda à vista.');
+  });
 });

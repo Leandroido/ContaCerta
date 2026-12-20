@@ -96,4 +96,103 @@ describe('kitModalValidation', () => {
       ingredientItems: [{ ingredientId: 'ing_1', quantity: 1, unit: 'un' }],
     });
   });
+
+  it('rejeita quantidade inválida em componentes e falhas em validateKitLines', () => {
+    const invalidQty = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [{ key: '1', componentProductId: 'p1', quantityText: '0' }],
+      ingredientRows: [],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(invalidQty).toEqual({
+      ok: false,
+      error: 'Informe uma quantidade válida para "Brigadeiro".',
+    });
+
+    const unknownComp = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [{ key: '1', componentProductId: 'p_unknown', quantityText: 'abc' }],
+      ingredientRows: [],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(unknownComp).toEqual({
+      ok: false,
+      error: 'Informe uma quantidade válida para "produto".',
+    });
+
+    const duplicateComp = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [
+        { key: '1', componentProductId: 'p1', quantityText: '1' },
+        { key: '2', componentProductId: 'p1', quantityText: '2' },
+      ],
+      ingredientRows: [],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(duplicateComp.ok).toBe(false);
+  });
+
+  it('valida integridade de ingredientes adicionais no kit', () => {
+    const missingIngId = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [{ key: '1', componentProductId: 'p1', quantityText: '1' }],
+      ingredientRows: [{ key: 'i1', ingredientId: '', quantityText: '1', unit: 'un' }],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(missingIngId).toEqual({
+      ok: false,
+      error: 'Selecione um ingrediente em todas as linhas adicionais do kit.',
+    });
+
+    const invalidIngQty = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [{ key: '1', componentProductId: 'p1', quantityText: '1' }],
+      ingredientRows: [{ key: 'i1', ingredientId: 'ing_1', quantityText: 'abc', unit: 'un' }],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(invalidIngQty).toEqual({
+      ok: false,
+      error: 'Informe uma quantidade válida para o ingrediente "Caixa Kraft".',
+    });
+
+    const invalidRecipeLines = validateAndBuildKitPayload({
+      name: 'Kit Doce',
+      priceText: '25,00',
+      rows: [{ key: '1', componentProductId: 'p1', quantityText: '1' }],
+      ingredientRows: [
+        { key: 'i1', ingredientId: 'ing_inexistente', quantityText: '1', unit: 'un' },
+      ],
+      productsById,
+      ingredientsById,
+      kitItems: [],
+      customUnits: [],
+      hasIncompatibleIngredientUnits: false,
+    });
+    expect(invalidRecipeLines.ok).toBe(false);
+  });
 });
