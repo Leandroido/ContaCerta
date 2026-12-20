@@ -125,7 +125,15 @@ Antes de finalizar qualquer tarefa de código:
 
 ---
 
-## Eficiência e Economia de Contexto
+## 9. Gestão de Dependências e Pacotes
+
+- **Gatilho obrigatório:** Sempre que adicionar, remover ou alterar versões no `package.json`, ou ao encontrar erros/warnings de `peerDependencies` no terminal, acione imediatamente a skill `auditar-dependencias` (`.agent/skills/auditar-dependencias/SKILL.md`).
+- **Lockfile:** Mantenha o `package-lock.json` sempre sincronizado e versionado no Git; nunca utilize `--force` ou `--legacy-peer-deps` para ignorar conflitos.
+- **Validação:** Após qualquer ajuste de pacotes, garanta que `npm run check` (e os testes/build existentes) passem antes de encerrar a tarefa.
+
+---
+
+## 10. Eficiência e Economia de Contexto
 
 - Leia apenas os arquivos diretamente relacionados à tarefa; não varra o projeto inteiro sem necessidade.
 - Nunca leia `package-lock.json`, `node_modules/` ou arquivos gerados em `dist/`.
