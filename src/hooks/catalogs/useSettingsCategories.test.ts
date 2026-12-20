@@ -35,4 +35,49 @@ describe('useSettingsCategories', () => {
     expect(result.current.editingCategoryId).toBeNull();
     expect(result.current.confirmDeleteCategoryId).toBeNull();
   });
+
+  it('ignora ações quando callbacks não são fornecidos', async () => {
+    const setCatalogFeedback = vi.fn();
+    const { result } = renderHook(() => useSettingsCategories({ setCatalogFeedback }));
+
+    await act(async () => {
+      await result.current.handleCreateCategorySubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      await result.current.handleSaveCategoryEdit('c1');
+      await result.current.handleDeleteCategoryConfirm('c1');
+    });
+
+    expect(setCatalogFeedback).not.toHaveBeenCalled();
+    expect(result.current.savingCategory).toBe(false);
+  });
+
+  it('exibe feedback de erro e reseta estado ao falhar em criar, editar ou excluir', async () => {
+    const setCatalogFeedback = vi.fn();
+    const onCreateCategory = vi.fn().mockRejectedValueOnce(new Error('Falha ao criar')).mockRejectedValueOnce('err');
+    const onUpdateCategory = vi.fn().mockRejectedValueOnce(new Error('Falha ao atualizar')).mockRejectedValueOnce('err');
+    const onDeleteCategory = vi.fn().mockRejectedValueOnce(new Error('Falha ao excluir')).mockRejectedValueOnce('err');
+
+    const { result } = renderHook(() =>
+      useSettingsCategories({ setCatalogFeedback, onCreateCategory, onUpdateCategory, onDeleteCategory })
+    );
+
+    act(() => result.current.setConfirmDeleteCategoryId('c1'));
+
+    await act(async () => {
+      await result.current.handleCreateCategorySubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      await result.current.handleCreateCategorySubmit({ preventDefault: vi.fn() } as unknown as React.FormEvent);
+      await result.current.handleSaveCategoryEdit('c1');
+      await result.current.handleSaveCategoryEdit('c1');
+      await result.current.handleDeleteCategoryConfirm('c1');
+      await result.current.handleDeleteCategoryConfirm('c1');
+    });
+
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Falha ao criar' });
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Erro ao salvar categoria.' });
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Falha ao atualizar' });
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Erro ao atualizar categoria.' });
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Falha ao excluir' });
+    expect(setCatalogFeedback).toHaveBeenCalledWith({ type: 'error', text: 'Erro ao excluir categoria.' });
+    expect(result.current.confirmDeleteCategoryId).toBeNull();
+    expect(result.current.savingCategory).toBe(false);
+  });
 });

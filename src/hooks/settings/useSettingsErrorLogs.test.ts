@@ -92,4 +92,38 @@ describe('useSettingsErrorLogs', () => {
     expect(onClearCloudErrorLogs).toHaveBeenCalledTimes(1);
     expect(result.current.errorLogFeedback).toBe('Histórico de erros limpo.');
   });
+
+  it('copia relatório de logs e exibe feedback quando clipboard ou limpeza em nuvem falham', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('blocked'));
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const onClearCloudErrorLogs = vi.fn().mockRejectedValueOnce(new Error('Falha na nuvem'));
+    const { result } = renderHook(() =>
+      useSettingsErrorLogs({
+        activeWorkspace: { id: 'ws-1', name: 'Loja', ownerId: 'u-1', createdAtMs: 1, updatedAtMs: 1 },
+        canManageCloudLogs: true,
+        cloudErrorLogs: [],
+        onClearCloudErrorLogs,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleCopyErrorLogs();
+    });
+    expect(result.current.copiedErrorLog).toBe(true);
+
+    await act(async () => {
+      await result.current.handleCopyErrorLogs();
+    });
+    expect(result.current.errorLogFeedback).toContain('bloqueou a cópia');
+
+    await act(async () => {
+      await result.current.handleClearErrorLogs();
+    });
+    expect(result.current.errorLogFeedback).toBe('Falha na nuvem');
+    expect(result.current.clearingErrorLogs).toBe(false);
+  });
 });

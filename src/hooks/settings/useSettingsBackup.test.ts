@@ -108,4 +108,57 @@ describe('useSettingsBackup', () => {
     expect(result.current.importSummaryResult?.importedCount).toBe(2);
     expect(result.current.backupFeedback?.text).toContain('2 criados');
   });
+
+  it('exporta SQL, prossegue no CSV se histórico falhar e reporta erros de arquivo vazio ou importação', async () => {
+    const onLoadIngredientPriceHistory = vi.fn().mockRejectedValue(new Error('timeout'));
+    const onImportWorkspaceBackup = vi.fn().mockRejectedValue(new Error('Permissão negada'));
+    const { result } = renderHook(() =>
+      useSettingsBackup(makeOptions({ onLoadIngredientPriceHistory, onImportWorkspaceBackup }))
+    );
+
+    await act(async () => {
+      await result.current.handleExportDatabaseCsv();
+    });
+    expect(exportMocks.triggerBlobDownload).toHaveBeenCalledTimes(1);
+    expect(result.current.backupFeedback?.type).toBe('success');
+
+    await act(async () => {
+      await result.current.handleExportDatabaseSql();
+    });
+    expect(exportMocks.triggerBlobDownload).toHaveBeenCalledTimes(2);
+    expect(result.current.backupFeedback?.text).toContain('SQL');
+
+    exportMocks.parseWorkspaceCsvBackup.mockReturnValueOnce({
+      summary: { totalEntities: 0 },
+      warnings: [],
+    });
+    const emptyFile = {
+      name: 'empty.csv',
+      text: vi.fn().mockResolvedValue('empty'),
+    } as unknown as File;
+    await act(async () => {
+      await result.current.handleBackupFileSelect({
+        target: { files: [emptyFile] },
+      } as unknown as React.ChangeEvent<HTMLInputElement>);
+    });
+    expect(result.current.parsedBackup).toBeNull();
+    expect(result.current.backupParseError).toContain('Nenhum registro válido');
+
+    const validParsed = { summary: { totalEntities: 1 }, warnings: [] };
+    exportMocks.parseWorkspaceCsvBackup.mockReturnValueOnce(validParsed);
+    const okFile = {
+      name: 'ok.csv',
+      text: vi.fn().mockResolvedValue('ok'),
+    } as unknown as File;
+    await act(async () => {
+      await result.current.handleBackupFileSelect({
+        target: { files: [okFile] },
+      } as unknown as React.ChangeEvent<HTMLInputElement>);
+    });
+    await act(async () => {
+      await result.current.handleConfirmImportBackup();
+    });
+    expect(result.current.backupParseError).toBe('Permissão negada');
+    expect(result.current.importingBackup).toBe(false);
+  });
 });

@@ -66,4 +66,25 @@ describe('customerContactService', () => {
     expect(ctx.maps.customers.get('c-1')?.lastContactDate).toBeUndefined();
     expect(emitCustomers).toHaveBeenCalledTimes(2);
   });
+
+  it('ignora cliente inexistente ou sem contato prévio e propaga erro do Firestore', async () => {
+    const emitCustomers = vi.fn();
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: { customers: new Map([['c-1', { ...baseCustomer }]]) },
+      emitters: { customers: emitCustomers },
+    } as unknown as LedgerSessionCtx;
+
+    await recordCustomerContactRecord(ctx, 'missing');
+    await clearCustomerContactRecord(ctx, 'c-1');
+    expect(mocks.updateDoc).not.toHaveBeenCalled();
+
+    mocks.updateDoc.mockRejectedValueOnce(new Error('denied-record'));
+    await expect(recordCustomerContactRecord(ctx, 'c-1', '2026-03-11', 'Nota')).rejects.toThrow('denied-record');
+
+    ctx.maps.customers.set('c-1', { ...baseCustomer, lastContactDate: '2026-03-11' });
+    mocks.updateDoc.mockRejectedValueOnce(new Error('denied-clear'));
+    await expect(clearCustomerContactRecord(ctx, 'c-1')).rejects.toThrow('denied-clear');
+  });
 });

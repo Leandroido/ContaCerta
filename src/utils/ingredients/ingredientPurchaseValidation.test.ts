@@ -46,4 +46,57 @@ describe('ingredientPurchaseValidation', () => {
     expect(incompatible.errors.some((e) => e.includes('compatível'))).toBe(true);
     expect(incompatible.errors.some((e) => e.includes('mais de uma vez'))).toBe(true);
   });
+
+  it('rejeita excesso de linhas, ingrediente ausente, unidade inválida, quantidade e valor inválidos', () => {
+    const tooMany = Array.from({ length: 61 }, () => ({
+      ingredientId: 'i1',
+      packageQuantity: 1,
+      unit: 'kg' as const,
+      packagePriceCents: 100,
+    }));
+    const limitRes = validateBulkIngredientPurchase(
+      { purchaseDate: '2026-04-10', supplierOrNotes: '', items: tooMany },
+      map,
+      []
+    );
+    expect(limitRes.valid).toBe(false);
+    expect(limitRes.errors.some((e) => e.includes('máximo 60'))).toBe(true);
+
+    const invalidLines = validateBulkIngredientPurchase(
+      {
+        purchaseDate: '2026-04-10',
+        supplierOrNotes: '',
+        items: [
+          { ingredientId: 'missing', packageQuantity: 1, unit: 'kg', packagePriceCents: 100 },
+          { ingredientId: 'i1', packageQuantity: 1, unit: ' ' as 'kg', packagePriceCents: 100 },
+        ],
+      },
+      map,
+      []
+    );
+    expect(invalidLines.errors.some((e) => e.includes('ingrediente válido'))).toBe(true);
+    expect(invalidLines.errors.some((e) => e.includes('unidade de medida inválida'))).toBe(true);
+
+    const badQty = validateBulkIngredientPurchase(
+      {
+        purchaseDate: '2026-04-10',
+        supplierOrNotes: '',
+        items: [{ ingredientId: 'i1', packageQuantity: 0, unit: 'kg', packagePriceCents: 100 }],
+      },
+      map,
+      []
+    );
+    expect(badQty.errors.some((e) => e.includes('quantidade comprada inválida'))).toBe(true);
+
+    const badPrice = validateBulkIngredientPurchase(
+      {
+        purchaseDate: '2026-04-10',
+        supplierOrNotes: '',
+        items: [{ ingredientId: 'i1', packageQuantity: 1, unit: 'kg', packagePriceCents: -1 }],
+      },
+      map,
+      []
+    );
+    expect(badPrice.errors.some((e) => e.includes('valor pago inválido'))).toBe(true);
+  });
 });

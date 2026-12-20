@@ -44,4 +44,42 @@ describe('parseCatalogCsvSection', () => {
     expect(result.paymentMethods[0]?.code).toBe('pix');
     expect(warnings).toHaveLength(0);
   });
+
+  it('gera avisos para registros inválidos de catálogo e retorna false para seção desconhecida', () => {
+    const warnings: string[] = [];
+    const result = createEmptyBackupResult(warnings);
+
+    parseCatalogCsvSection('CATEGORIAS', {
+      headers: ['id', 'name'],
+      cells: ['', ''],
+      rowNum: 2,
+      result,
+      warnings,
+    });
+    parseCatalogCsvSection('UNIDADES_PERSONALIZADAS', {
+      headers: ['id', 'code', 'label'],
+      cells: ['cu_bad', '   ', 'Inválida'],
+      rowNum: 3,
+      result,
+      warnings,
+    });
+    parseCatalogCsvSection('FORMAS_PAGAMENTO', {
+      headers: ['id', 'code', 'label'],
+      cells: ['pm_bad', '', ''],
+      rowNum: 4,
+      result,
+      warnings,
+    });
+
+    expect(warnings).toHaveLength(3);
+    expect(
+      parseCatalogCsvSection('DESCONHECIDA', {
+        headers: [],
+        cells: [],
+        rowNum: 5,
+        result,
+        warnings,
+      })
+    ).toBe(false);
+  });
 });

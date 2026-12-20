@@ -64,6 +64,10 @@ describe('CustomerFormModal + useCustomerForm', () => {
     expect(screen.getByRole('heading', { name: 'Novo Cliente' })).toBeInTheDocument();
 
     await user.type(screen.getByPlaceholderText('Ex.: Mariana Oliveira Souza'), 'Ana Paula');
+    await user.type(screen.getByPlaceholderText('(11) 99999-0000'), '11988887777');
+    await user.type(screen.getByPlaceholderText('000.000.000-00'), '111.222.333-44');
+    await user.type(screen.getByPlaceholderText('Rua, número, bairro'), 'Av. Central, 42');
+    await user.type(screen.getByPlaceholderText('Dia preferido de acerto, combinados, referências...'), 'Pagar dia 5');
     await user.type(screen.getByPlaceholderText('Deixe vazio para sem limite'), 'abc');
     await user.click(screen.getByRole('button', { name: 'Salvar Cliente' }));
 
@@ -78,11 +82,11 @@ describe('CustomerFormModal + useCustomerForm', () => {
     await waitFor(() =>
       expect(onCreateCustomer).toHaveBeenCalledWith({
         name: 'Ana Paula',
-        phone: '',
-        document: '',
-        address: '',
+        phone: '11988887777',
+        document: '111.222.333-44',
+        address: 'Av. Central, 42',
         creditLimitCents: 50000,
-        notes: '',
+        notes: 'Pagar dia 5',
       })
     );
     expect(onSaved).toHaveBeenCalledWith('Ana Paula');
