@@ -67,4 +67,48 @@ describe('kitBatchOpsBuilders', () => {
       quantity: 6,
     });
   });
+
+  it('gera ops de criação (com e sem custo) e edição removendo costPriceCents indefinido', () => {
+    const ref = { id: 'kit-2', path: 'workspaces/ws-1/products/kit-2' } as DocumentReference;
+
+    const editNoCost = buildKitProductWriteOp({
+      isEditing: true,
+      productRef: ref,
+      uid: 'u-1',
+      baseFields: { name: 'Kit Sem Custo' },
+      sanitizedCostPriceCents: undefined,
+      pricingMode: 'average',
+    });
+    expect(editNoCost.kind).toBe('update');
+    if (editNoCost.kind !== 'delete') {
+      expect(editNoCost.data.costPriceCents).toBe('__DELETE__');
+      expect(editNoCost.data.kitPricingMode).toBe('average');
+    }
+
+    const createWithCost = buildKitProductWriteOp({
+      isEditing: false,
+      productRef: ref,
+      uid: 'u-1',
+      baseFields: { name: 'Kit Novo' },
+      sanitizedCostPriceCents: 900,
+      pricingMode: 'sum',
+    });
+    expect(createWithCost.kind).toBe('set');
+    if (createWithCost.kind !== 'delete') {
+      expect(createWithCost.data).toMatchObject({ ownerId: 'u-1', isKit: true, costPriceCents: 900 });
+    }
+
+    const createNoCost = buildKitProductWriteOp({
+      isEditing: false,
+      productRef: ref,
+      uid: 'u-1',
+      baseFields: { name: 'Kit Novo Sem Custo' },
+      sanitizedCostPriceCents: undefined,
+      pricingMode: 'sum',
+    });
+    expect(createNoCost.kind).toBe('set');
+    if (createNoCost.kind !== 'delete') {
+      expect('costPriceCents' in createNoCost.data).toBe(false);
+    }
+  });
 });

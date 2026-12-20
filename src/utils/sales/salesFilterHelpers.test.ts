@@ -33,4 +33,44 @@ describe('salesFilterHelpers', () => {
     expect(filterSalesList({ sales: [s1, s2], selectedCustomerId: 'all', search: 'festa', salesStartDate: '2026-01-01', salesEndDate: '2026-01-31' })).toHaveLength(1);
     expect(filterPaymentsList({ payments: [pay1], customerMap, selectedCustomerId: 'c1', search: 'parcial' })).toHaveLength(1);
   });
+
+  it('cobre filtros vazios, busca por nome/telefone, cliente específico e exclusões por período/produto/termo', () => {
+    expect(filterCustomerBalancesForSalesQuery([b1], '   ')).toHaveLength(1);
+    expect(filterCustomerBalancesForSalesQuery([b1], '11999')).toHaveLength(1);
+    expect(filterCustomerBalancesForSalesQuery([b1], 'inexistente')).toHaveLength(0);
+
+    expect(computeConsolidatedBalanceTotals({ ...b1, balanceDueCents: -50 }, [b1])).toEqual({ due: 0, overdue: 400 });
+
+    const otherSale: Sale = { ...s1, id: 's3', customerId: 'c2', customerNameSnapshot: 'Bruno', saleDate: '2025-12-01', notes: '' };
+    const otherItem: SaleItem = { ...i1, id: 'i3', saleId: 's3', customerId: 'c2', productNameSnapshot: 'Torta', saleDate: '2025-12-01' };
+    const fullSaleMap = new Map([['s1', s1], ['s2', s2], ['s3', otherSale]]);
+
+    expect(
+      filterSoldItems({ saleItems: [i1, i2, otherItem], saleMap: fullSaleMap, customerMap, selectedCustomerId: 'c1', search: 'ana', itemsStartDate: '2026-01-01', itemsEndDate: '', selectedItemFilter: 'Bolo' })
+    ).toHaveLength(1);
+    expect(
+      filterSoldItems({ saleItems: [i1, otherItem], saleMap: fullSaleMap, customerMap, selectedCustomerId: 'all', search: 'xyz', itemsStartDate: '', itemsEndDate: '2026-01-31', selectedItemFilter: 'Torta' })
+    ).toHaveLength(0);
+    expect(
+      filterSoldItems({ saleItems: [otherItem], saleMap: fullSaleMap, customerMap, selectedCustomerId: 'all', search: 'sem_match', itemsStartDate: '', itemsEndDate: '', selectedItemFilter: 'all' })
+    ).toHaveLength(0);
+    expect(
+      filterSoldItems({ saleItems: [i1, otherItem], saleMap: fullSaleMap, customerMap, selectedCustomerId: 'all', search: '', itemsStartDate: '2026-01-01', itemsEndDate: '2026-01-31', selectedItemFilter: 'all' })
+    ).toHaveLength(1);
+
+    expect(
+      filterSalesList({ sales: [s1, otherSale], selectedCustomerId: 'c1', search: 'sem_match', salesStartDate: '2026-01-01', salesEndDate: '' })
+    ).toHaveLength(0);
+    expect(
+      filterSalesList({ sales: [s1, otherSale], selectedCustomerId: 'all', search: '', salesStartDate: '2026-01-01', salesEndDate: '2026-01-31' })
+    ).toHaveLength(1);
+
+    const otherPay: Payment = { ...pay1, id: 'pay2', customerId: 'c2', notes: '' };
+    expect(
+      filterPaymentsList({ payments: [pay1, otherPay], customerMap, selectedCustomerId: 'all', search: 'ana' })
+    ).toHaveLength(1);
+    expect(
+      filterPaymentsList({ payments: [otherPay], customerMap, selectedCustomerId: 'all', search: 'xyz' })
+    ).toHaveLength(0);
+  });
 });

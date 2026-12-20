@@ -61,4 +61,35 @@ describe('salesSeriesBuilders', () => {
     expect(buildItemQuantitySeries(ITEMS, SALES, '2026-02-01', '2026-02-28')[0]?.name).toBe('Doce');
     expect(buildItemRevenueSeries(ITEMS, SALES, '2026-02-01', '2026-02-28')[0]?.name).toBe('Bolo');
   });
+
+  it('filtra por cliente e período, agrupa itens repetidos e aplica desempates e fallbacks', () => {
+    const sales: Sale[] = [
+      ...SALES,
+      { ...SALES[0], id: 's_other', customerId: 'c_2', totalCents: 5000 },
+      { ...SALES[0], id: 's_out', saleDate: '2026-01-10', totalCents: 3000 },
+    ];
+    const items: SaleItem[] = [
+      ...ITEMS,
+      { ...ITEMS[0], id: 'si_dup', productNameSnapshot: '  bolo ', unitSnapshot: 'UN', quantity: 0.5, subtotalCents: 250 },
+      { ...ITEMS[0], id: 'si_cancel', saleId: 's_cancel', productNameSnapshot: 'Cancelado' },
+      { ...ITEMS[0], id: 'si_other', saleId: 's_other', customerId: 'c_2', productNameSnapshot: 'Outro' },
+      { ...ITEMS[0], id: 'si_out', saleDate: '2026-01-10', productNameSnapshot: 'Fora' },
+      { ...ITEMS[0], id: 'si_blank', productNameSnapshot: '   ', unitSnapshot: '  ', quantity: 1, subtotalCents: 300 },
+      { ...ITEMS[0], id: 'si_tie', productNameSnapshot: 'Alfa', unitSnapshot: 'un', quantity: 1, subtotalCents: 300 },
+    ];
+
+    const monthly = buildMonthlySalesSeries(sales, '2026-02-01', '2026-02-28', 'c_1');
+    expect(monthly[0]).toMatchObject({ totalCents: 2000, salesCount: 1 });
+
+    const byQty = buildItemQuantitySeries(items, sales, '2026-02-01', '2026-02-28', 'c_1');
+    const bolo = byQty.find((p) => p.key === 'bolo__un');
+    expect(bolo).toMatchObject({ totalQuantity: 2.5, totalCents: 1250, linesCount: 2 });
+    expect(byQty.some((p) => p.name === 'Item sem nome' && p.unit === 'un')).toBe(true);
+    expect(byQty.some((p) => p.name === 'Cancelado' || p.name === 'Outro' || p.name === 'Fora')).toBe(false);
+
+    const byRev = buildItemRevenueSeries(items, sales, '2026-02-01', '2026-02-28', 'c_1');
+    const alfaIdx = byRev.findIndex((p) => p.name === 'Alfa');
+    const blankIdx = byRev.findIndex((p) => p.name === 'Item sem nome');
+    expect(alfaIdx).toBeLessThan(blankIdx);
+  });
 });

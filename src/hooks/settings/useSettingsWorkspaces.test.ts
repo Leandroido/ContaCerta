@@ -100,4 +100,84 @@ describe('useSettingsWorkspaces', () => {
     expect(onUpdateWorkspaceLogo).toHaveBeenCalledWith('data:image/png;base64,ABC');
     expect(result.current.logoSuccess).toContain('salvo');
   });
+
+  it('trata erros (Error e fallback) em criar, excluir, editar e gerenciar logo, além de seleção vazia', async () => {
+    const onCreateWorkspace = vi.fn().mockRejectedValueOnce(new Error('Falha criar')).mockRejectedValueOnce('raw');
+    const onDeleteWorkspace = vi.fn().mockRejectedValueOnce(new Error('Falha excluir')).mockRejectedValueOnce('raw');
+    const onUpdateWorkspaceDetails = vi.fn().mockRejectedValueOnce(new Error('Falha nome')).mockRejectedValueOnce('raw');
+    const onUpdateWorkspaceLogo = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Falha logo'))
+      .mockRejectedValueOnce('raw')
+      .mockRejectedValueOnce(new Error('Falha remover'))
+      .mockRejectedValueOnce('raw');
+
+    const { result } = renderHook(() =>
+      useSettingsWorkspaces({
+        activeWorkspace: null,
+        onCreateWorkspace,
+        onDeleteWorkspace,
+        onUpdateWorkspaceDetails,
+        onUpdateWorkspaceLogo,
+      })
+    );
+
+    expect(result.current.companyName).toBe('');
+    expect(result.current.companyPixKey).toBe('');
+
+    const emptyEvent = { target: { files: [], value: '' } } as unknown as React.ChangeEvent<HTMLInputElement>;
+    const file = new File(['img'], 'logo.png', { type: 'image/png' });
+    const fileEvent = { target: { files: [file], value: 'logo.png' } } as unknown as React.ChangeEvent<HTMLInputElement>;
+
+    await act(async () => {
+      await result.current.handleLogoFileChange(emptyEvent);
+      await result.current.handleCreateCompany(fakeSubmitEvent());
+    });
+    expect(result.current.createCompanyError).toBe('Falha criar');
+
+    await act(async () => {
+      await result.current.handleCreateCompany(fakeSubmitEvent());
+    });
+    expect(result.current.createCompanyError).toBe('Não foi possível criar a empresa.');
+
+    await act(async () => {
+      await result.current.handleDeleteCompany('w1', 'Padaria');
+    });
+    expect(result.current.deleteCompanyError).toBe('Falha excluir');
+
+    await act(async () => {
+      await result.current.handleDeleteCompany('w1', 'Padaria');
+    });
+    expect(result.current.deleteCompanyError).toBe('Não foi possível excluir a empresa.');
+
+    await act(async () => {
+      await result.current.handleSaveName(fakeSubmitEvent());
+    });
+    expect(result.current.nameFeedback).toBe('Falha nome');
+
+    await act(async () => {
+      await result.current.handleSaveName(fakeSubmitEvent());
+    });
+    expect(result.current.nameFeedback).toBe('Erro ao atualizar dados da empresa.');
+
+    await act(async () => {
+      await result.current.handleLogoFileChange(fileEvent);
+    });
+    expect(result.current.logoError).toBe('Falha logo');
+
+    await act(async () => {
+      await result.current.handleLogoFileChange(fileEvent);
+    });
+    expect(result.current.logoError).toBe('Não foi possível carregar ou salvar a imagem.');
+
+    await act(async () => {
+      await result.current.handleRemoveLogo();
+    });
+    expect(result.current.logoError).toBe('Falha remover');
+
+    await act(async () => {
+      await result.current.handleRemoveLogo();
+    });
+    expect(result.current.logoError).toBe('Não foi possível remover o logotipo.');
+  });
 });

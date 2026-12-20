@@ -50,4 +50,39 @@ describe('purchaseDraftHelpers', () => {
       error: 'Adicione pelo menos um ingrediente na lista da compra.',
     });
   });
+
+  it('cobre rascunho vazio, validações por item e pluralização das mensagens de conclusão', () => {
+    const emptyRow = buildInitialPurchaseRow(undefined, 2);
+    expect(emptyRow).toMatchObject({ ingredientId: '', quantityText: '1', unit: 'kg', priceText: '' });
+
+    const invalidTotals = computePurchaseLiveTotals(
+      [{ key: 'k0', ingredientId: '', quantityText: '1', unit: 'kg', priceText: 'invalido', notes: '' }],
+      [{ id: 'r1', ownerId: 'u1', productId: 'p1', ingredientId: 'i1', ingredientNameSnapshot: 'Farinha', quantity: 0.5, unit: 'kg', createdAtMs: 1, updatedAtMs: 1 }]
+    );
+    expect(invalidTotals).toEqual({ totalCents: 0, itemsCount: 1, affectedProductsCount: 0 });
+
+    const map = new Map([['i1', flour]]);
+    expect(
+      buildPurchasePayload([{ key: '1', ingredientId: 'missing', quantityText: '1', unit: 'kg', priceText: '10,00', notes: '' }], map, '2026-06-05', '2026-06-01', '')
+    ).toEqual({ error: 'Item 1: selecione um ingrediente.' });
+    expect(
+      buildPurchasePayload([{ key: '1', ingredientId: 'i1', quantityText: '0', unit: 'kg', priceText: '10,00', notes: '' }], map, '2026-06-05', '2026-06-01', '')
+    ).toEqual({ error: 'Informe uma quantidade válida para "Farinha".' });
+    expect(
+      buildPurchasePayload([{ key: '1', ingredientId: 'i1', quantityText: '1', unit: 'kg', priceText: 'abc', notes: '' }], map, '2026-06-05', '2026-06-01', '')
+    ).toEqual({ error: 'Informe o valor pago para "Farinha".' });
+
+    const explicitDate = buildPurchasePayload(
+      [{ key: '1', ingredientId: 'i1', quantityText: '1', unit: 'kg', priceText: '10,00', notes: '' }],
+      map, '2026-06-05', '2026-06-01', ''
+    );
+    expect('payload' in explicitDate && explicitDate.payload.purchaseDate).toBe('2026-06-05');
+
+    expect(
+      formatPurchaseCompletedMessage({ updatedIngredientsCount: 2, affectedProductsCount: 0, totalSpentCents: 1000 })
+    ).toContain('2 ingredientes atualizados.');
+    expect(
+      formatPurchaseCompletedMessage({ updatedIngredientsCount: 2, affectedProductsCount: 1, totalSpentCents: 1000 })
+    ).toContain('2 ingredientes atualizados e 1 receita recalculada.');
+  });
 });

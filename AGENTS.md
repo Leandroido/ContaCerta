@@ -74,6 +74,11 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 - **Mocks:** Sempre mockar chamadas externas (Firebase, Gmail API, Gemini API, etc.) com `vi.mock` ou `vi.fn()`.
 - **Foco em comportamento:** Não testar detalhes internos de implementação, estado privado ou classes/estilos CSS.
 - **Isolamento:** Garantir limpeza de DOM e storages (`sessionStorage`/`localStorage`) entre testes (via `src/test/setup.ts`).
+- **Metas Pragmáticas de Cobertura (`npm run test:coverage`):**
+  - `src/utils/`: mínimo de **90%** de linhas/branches.
+  - `src/hooks/` e `src/services/`: mínimo de **75%** de linhas/branches.
+  - `src/components/` e `src/pages/`: mínimo de **60%** em componentes com lógica/formulários.
+  - Para auditar e preencher lacunas de cobertura de forma iterativa e controlada, utilizar a skill `.agents/skills/cobrir-testes/SKILL.md`.
 
 ---
 
