@@ -57,9 +57,15 @@ export function useTeamAccess(options: UseTeamAccessOptions) {
       if (typeof saved.editAdminEmail === 'string') admins.setEditAdminEmail(saved.editAdminEmail);
       if (typeof saved.editAdminLabel === 'string') admins.setEditAdminLabel(saved.editAdminLabel);
     },
-    // Setters de estado do React são estáveis entre renderizações
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    []
+    [
+      invites.setInviteEmail,
+      invites.setInviteRole,
+      admins.setNewAdminEmail,
+      admins.setNewAdminLabel,
+      admins.setEditingAdminId,
+      admins.setEditAdminEmail,
+      admins.setEditAdminLabel,
+    ]
   );
 
   const { clearPersisted } = usePersistOnHide('contacerta:form:team_access', persistedTeamState, restoreTeamState);

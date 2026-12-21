@@ -81,4 +81,42 @@ describe('customerLookupAndDelete', () => {
     expect(ctx.maps.customers.has('c-1')).toBe(false);
     expect(emitCustomers).toHaveBeenCalledTimes(1);
   });
+
+  it('retorna cache local sem consultar Firestore e retorna null se doc não existir ou falhar', async () => {
+    const emitCustomers = vi.fn();
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: { customers: new Map([['c-1', customer]]) },
+      emitters: { customers: emitCustomers },
+    } as unknown as LedgerSessionCtx;
+
+    const cached = await resolveCustomerForSale(ctx, 'c-1');
+    expect(cached).toEqual(customer);
+    expect(mocks.getDoc).not.toHaveBeenCalled();
+
+    mocks.getDoc.mockResolvedValueOnce({ exists: () => false });
+    expect(await resolveCustomerForSale(ctx, 'c-missing')).toBeNull();
+
+    mocks.getDoc.mockRejectedValueOnce(new Error('offline'));
+    expect(await resolveCustomerForSale(ctx, 'c-err')).toBeNull();
+  });
+
+  it('encaminha erro ao handleFirestoreError quando deleteDoc falha', async () => {
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: { customers: new Map([['c-1', customer]]) },
+      emitters: { customers: vi.fn() },
+    } as unknown as LedgerSessionCtx;
+
+    mocks.deleteDoc.mockRejectedValueOnce(new Error('permission-denied'));
+
+    await expect(deleteCustomerRecord(ctx, 'c-1')).rejects.toThrow('permission-denied');
+    expect(mocks.handleFirestoreError).toHaveBeenCalledWith(
+      expect.any(Error),
+      'delete',
+      'workspaces/ws-1/customers/c-1'
+    );
+  });
 });
