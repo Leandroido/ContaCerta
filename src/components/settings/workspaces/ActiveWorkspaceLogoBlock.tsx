@@ -48,7 +48,7 @@ export function ActiveWorkspaceLogoBlock({
 
         {isAdmin && (
           <>
-            <input ref={logoInputRef} type="file" accept="image/*" onChange={onLogoFileChange} className="hidden" />
+            <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" onChange={onLogoFileChange} className="hidden" />
             <button
               type="button" disabled={logoSaving}
               onClick={() => logoInputRef.current?.click()}

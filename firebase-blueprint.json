@@ -46,7 +46,8 @@
         "logoDataUrl": {
           "type": "string",
           "minLength": 0,
-          "maxLength": 200000
+          "maxLength": 200000,
+          "pattern": "^(|data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+)$"
         },
         "updatedAt": {
           "type": "string",
@@ -909,7 +910,7 @@
         "email": {
           "type": "string",
           "minLength": 3,
-          "maxLength": 160
+          "maxLength": 128
         },
         "label": {
           "type": "string",

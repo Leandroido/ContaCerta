@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist package-lock.json server.js",
     "lint": "tsc --noEmit",
-    "lint:rules": "eslint firestore.rules package-lock.json",
+    "lint:rules": "eslint firestore.rules",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",

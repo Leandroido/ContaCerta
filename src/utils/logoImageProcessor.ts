@@ -63,8 +63,8 @@ export function compressImageToLogoDataUrl(img: HTMLImageElement, rawUrl: string
 
 /** Lê, valida e converte um arquivo de imagem para Data URL otimizado. */
 export async function processLogoFileToDataUrl(file: File): Promise<string> {
-  if (!file.type.startsWith('image/')) {
-    throw new Error('Selecione um arquivo de imagem válido (PNG, JPG, WebP ou SVG).');
+  if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(file.type)) {
+    throw new Error('Selecione um arquivo de imagem válido (PNG, JPG ou WebP).');
   }
   if (file.size > MAX_LOGO_FILE_BYTES) {
     throw new Error('A imagem do logo deve ter no máximo 5 MB.');
@@ -77,10 +77,6 @@ export async function processLogoFileToDataUrl(file: File): Promise<string> {
       const rawUrl = typeof reader.result === 'string' ? reader.result : '';
       if (!rawUrl) {
         reject(new Error('Arquivo de imagem vazio.'));
-        return;
-      }
-      if (file.type === 'image/svg+xml' && rawUrl.length <= MAX_CLOUD_LOGO_SAFE_LENGTH) {
-        resolve(rawUrl);
         return;
       }
 

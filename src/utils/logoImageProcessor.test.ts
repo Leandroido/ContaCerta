@@ -23,20 +23,9 @@ describe('logoImageProcessor', () => {
     await expect(processLogoFileToDataUrl(hugeFile)).rejects.toThrow('no máximo 5 MB');
   });
 
-  it('resolves small SVG files directly without canvas processing', async () => {
-    const svgDataUrl = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=';
-    class MockFileReader {
-      result = svgDataUrl;
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      readAsDataURL() {
-        this.onload?.();
-      }
-    }
-    vi.stubGlobal('FileReader', MockFileReader);
-
+  it('rejects SVG logo files to prevent embedded script payloads', async () => {
     const svgFile = new File(['<svg></svg>'], 'logo.svg', { type: 'image/svg+xml' });
-    await expect(processLogoFileToDataUrl(svgFile)).resolves.toBe(svgDataUrl);
+    await expect(processLogoFileToDataUrl(svgFile)).rejects.toThrow('PNG, JPG ou WebP');
   });
 
   it('compresses PNG when within limit and falls back to JPEG when PNG is oversized', () => {

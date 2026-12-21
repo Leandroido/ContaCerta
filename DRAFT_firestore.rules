@@ -73,15 +73,17 @@ service cloud.firestore {
     }
 
     function isWorkspaceOwner(workspaceId) {
-      return isSignedIn() && workspaceId == request.auth.uid;
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/workspaces/$(workspaceId)) &&
+        get(/databases/$(database)/documents/workspaces/$(workspaceId)).data.ownerId == request.auth.uid;
     }
 
     function isWorkspaceMember(workspaceId) {
-      return isWorkspaceOwner(workspaceId) || isMaster() || (isSignedIn() && exists(memberPath(workspaceId, request.auth.uid)));
+      return isMaster() || isWorkspaceOwner(workspaceId) || (isSignedIn() && exists(memberPath(workspaceId, request.auth.uid)));
     }
 
     function isWorkspaceAdmin(workspaceId) {
-      return isWorkspaceOwner(workspaceId) || isMaster() || (
+      return isMaster() || isWorkspaceOwner(workspaceId) || (
         isSignedIn() &&
         exists(memberPath(workspaceId, request.auth.uid)) &&
         get(memberPath(workspaceId, request.auth.uid)).data.role == 'admin'
@@ -89,7 +91,7 @@ service cloud.firestore {
     }
 
     function canWriteWorkspace(workspaceId) {
-      return isWorkspaceOwner(workspaceId) || isMaster() || (
+      return isMaster() || isWorkspaceOwner(workspaceId) || (
         isSignedIn() &&
         exists(memberPath(workspaceId, request.auth.uid)) &&
         get(memberPath(workspaceId, request.auth.uid)).data.role in ['admin', 'operator']
@@ -115,7 +117,7 @@ service cloud.firestore {
         data.logoDataUrl.size() <= 200000 &&
         (
           data.logoDataUrl == '' ||
-          data.logoDataUrl.matches('^data:image/(png|jpeg|jpg|webp|svg\\+xml);base64,.*')
+          data.logoDataUrl.matches('^data:image/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$')
         ) &&
         data.updatedAt is timestamp;
     }
@@ -254,6 +256,7 @@ service cloud.firestore {
         data.customerNameSnapshot is string && data.customerNameSnapshot.size() >= 1 && data.customerNameSnapshot.size() <= 120 &&
         isIsoDate(data.saleDate) &&
         isIsoDate(data.dueDate) &&
+        data.dueDate >= data.saleDate &&
         (!('discountCents' in data) || (data.discountCents is int && data.discountCents >= 0 && data.discountCents <= 1000000000)) &&
         (!('costTotalCents' in data) || (data.costTotalCents is int && data.costTotalCents >= 0 && data.costTotalCents <= 1000000000)) &&
         data.totalCents is int && data.totalCents > 0 && data.totalCents <= 1000000000 &&
@@ -347,7 +350,7 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'email', 'label', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['ownerId', 'email', 'label', 'createdAt', 'updatedAt']) &&
         isValidId(data.ownerId) &&
-        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 128 &&
         data.email == data.email.lower() &&
         data.label is string && data.label.size() <= 120 &&
         data.createdAt is timestamp &&
@@ -416,13 +419,14 @@ service cloud.firestore {
             (
               memberUid == request.auth.uid &&
               isValidId(incoming().inviteId) &&
-              incoming().email.lower() == authEmailLower() &&
+              incoming().email == authEmailLower() &&
               get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.workspaceId == workspaceId &&
               get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.invitedEmail == authEmailLower() &&
               get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.role == incoming().role &&
-              get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.status == 'pending'
+              get(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.status == 'pending' &&
+              getAfter(/databases/$(database)/documents/workspaceInvites/$(incoming().inviteId)).data.status == 'accepted'
             ) ||
-            isWorkspaceAdmin(workspaceId)
+            (isWorkspaceAdmin(workspaceId) && incoming().email == incoming().email.lower())
           );
         allow update: if isSignedIn() &&
           isValidId(workspaceId) &&
@@ -466,17 +470,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'category', 'unit', 'unitPriceCents', 'costPriceCents', 'recipeYield', 'recipeNotes', 'recipeCompleted', 'isKit', 'kitPricingMode', 'active', 'showInSales', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['costPriceCents', 'recipeYield', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['unitPriceCents', 'costPriceCents', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['unitPriceCents', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['costPriceCents', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['showInSales', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['category', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['unit', 'updatedAt'])
-          ) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sku', 'category', 'unit', 'unitPriceCents', 'costPriceCents', 'recipeYield', 'recipeNotes', 'recipeCompleted', 'isKit', 'kitPricingMode', 'active', 'showInSales', 'updatedAt']) &&
           canWriteWorkspace(workspaceId);
         allow delete: if isValidId(workspaceId) && isValidId(productId) && canWriteWorkspace(workspaceId);
       }
@@ -682,10 +676,7 @@ service cloud.firestore {
           incoming().ownerId == existing().ownerId &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time &&
-          (
-            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'lastContactDate', 'lastContactNote', 'updatedAt']) ||
-            incoming().diff(existing()).affectedKeys().hasOnly(['lastContactDate', 'lastContactNote', 'updatedAt'])
-          );
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'document', 'address', 'notes', 'creditLimitCents', 'lastContactDate', 'lastContactNote', 'updatedAt']);
         allow delete: if isValidId(workspaceId) && isValidId(customerId) && canWriteWorkspace(workspaceId);
       }
 
@@ -698,7 +689,7 @@ service cloud.firestore {
           canWriteWorkspace(workspaceId) &&
           isValidSale(incoming()) &&
           incoming().ownerId == request.auth.uid &&
-          incoming().status in ['open', 'cancelled'] &&
+          incoming().status == 'open' &&
           incoming().createdAt == request.time &&
           incoming().updatedAt == request.time &&
           (
@@ -776,6 +767,7 @@ service cloud.firestore {
           isValidId(logId) &&
           isValidWorkspaceErrorLog(incoming()) &&
           incoming().ownerId == request.auth.uid &&
+          (incoming().userEmail == '' || incoming().userEmail.lower() == authEmailLower()) &&
           incoming().createdAt == request.time &&
           isWorkspaceMember(workspaceId);
         allow update: if false;
@@ -796,12 +788,14 @@ service cloud.firestore {
         isValidId(adminId) &&
         isValidPlatformAdmin(incoming()) &&
         incoming().ownerId == request.auth.uid &&
+        adminId == incoming().email.replace('[^a-zA-Z0-9_\\-]', '_') &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isSignedIn() &&
         isBaseMaster() &&
         isValidId(adminId) &&
         isValidPlatformAdmin(incoming()) &&
+        adminId == incoming().email.replace('[^a-zA-Z0-9_\\-]', '_') &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
@@ -854,46 +848,27 @@ service cloud.firestore {
     match /users/{userId}/memberships/{workspaceId} {
       allow get: if isValidId(userId) && isValidId(workspaceId) && (isOwner(userId) || isMaster());
       allow list: if isValidId(userId) && (isOwner(userId) || isMaster());
-      allow create, update: if isSignedIn() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         isValidId(workspaceId) &&
         isOwner(userId) &&
         isValidUserMembership(incoming(), workspaceId) &&
         incoming().joinedAt == request.time &&
-        (
-          exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId)) ||
-          existsAfter(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(userId))
-        );
+        existsAfter(memberPath(workspaceId, userId)) &&
+        getAfter(memberPath(workspaceId, userId)).data.role == incoming().role;
+      allow update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(workspaceId) &&
+        isOwner(userId) &&
+        isValidUserMembership(incoming(), workspaceId) &&
+        incoming().workspaceId == existing().workspaceId &&
+        incoming().joinedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['workspaceName', 'role', 'joinedAt']) &&
+        existsAfter(memberPath(workspaceId, userId)) &&
+        getAfter(memberPath(workspaceId, userId)).data.role == incoming().role;
       allow delete: if isSignedIn() && isValidId(userId) && isValidId(workspaceId) && (
         isMaster() || isOwner(userId) || isWorkspaceAdmin(workspaceId)
       );
-    }
-
-    // Legacy single-user collections (read/delete by original owner for seamless migration)
-    match /products/{productId} {
-      allow get: if isValidId(productId) && isOwner(existing().ownerId);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow delete: if isValidId(productId) && isOwner(existing().ownerId);
-    }
-    match /customers/{customerId} {
-      allow get: if isValidId(customerId) && isOwner(existing().ownerId);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow delete: if isValidId(customerId) && isOwner(existing().ownerId);
-    }
-    match /sales/{saleId} {
-      allow get: if isValidId(saleId) && isOwner(existing().ownerId);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow delete: if isValidId(saleId) && isOwner(existing().ownerId);
-    }
-    match /saleItems/{itemId} {
-      allow get: if isValidId(itemId) && isOwner(existing().ownerId);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow delete: if isValidId(itemId) && isOwner(existing().ownerId);
-    }
-    match /payments/{paymentId} {
-      allow get: if isValidId(paymentId) && isOwner(existing().ownerId);
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
-      allow delete: if isValidId(paymentId) && isOwner(existing().ownerId);
     }
   }
 }

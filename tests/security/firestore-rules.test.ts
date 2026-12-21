@@ -78,6 +78,19 @@ describe('Auditoria de Segurança Firestore Rules & Blueprint (Multiusuário + M
     expect(rulesContent).toMatch(/'conversionQuantity', 'conversionBaseUnit'/);
   });
 
+  it('impõe travas endurecidas contra workspaces fantasmas, reutilização de convites e escalação', () => {
+    expect(rulesContent).toMatch(/exists\(\/databases\/\$\(database\)\/documents\/workspaces\/\$\(workspaceId\)\)/);
+    expect(rulesContent).not.toMatch(/workspaceId == request\.auth\.uid/);
+    expect(rulesContent).toMatch(/getAfter\(\/databases\/\$\(database\)\/documents\/workspaceInvites\/\$\(incoming\(\)\.inviteId\)\)\.data\.status == 'accepted'/);
+    expect(rulesContent).toMatch(/getAfter\(memberPath\(workspaceId, userId\)\)\.data\.role == incoming\(\)\.role/);
+    expect(rulesContent).not.toMatch(/svg\\?\+xml/);
+    expect(rulesContent).toMatch(/data\.dueDate >= data\.saleDate/);
+    expect(rulesContent).toMatch(/incoming\(\)\.status == 'open'/);
+    expect(rulesContent).toMatch(/incoming\(\)\.userEmail\.lower\(\) == authEmailLower\(\)/);
+    expect(rulesContent).toMatch(/adminId == incoming\(\)\.email\.replace/);
+    expect(rulesContent).not.toMatch(/match \/products\/\{productId\}\s*\{\s*allow get: if isValidId\(productId\) && isOwner/);
+  });
+
   it('validadores do cliente bloqueiam payloads inválidos e respeitam limites do blueprint', () => {
     expect(
       validateProductInput({

@@ -10,7 +10,7 @@ describe('logoValidation', () => {
   it('valida data URLs de imagem e respeita o limite do blueprint', () => {
     expect(MAX_CLOUD_LOGO_SAFE_LENGTH).toBe(BLUEPRINT_LIMITS.WORKSPACE_LOGO_MAX - 5_000);
     expect(isValidLogoDataUrl('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
-    expect(isValidLogoDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(true);
+    expect(isValidLogoDataUrl('data:image/svg+xml;base64,PHN2Zz4=')).toBe(false);
     expect(isValidLogoDataUrl('https://evil.com/logo.png')).toBe(false);
     expect(isValidLogoDataUrl('')).toBe(false);
     expect(isValidLogoDataUrl(null)).toBe(false);
