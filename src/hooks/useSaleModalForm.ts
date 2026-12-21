@@ -1,7 +1,7 @@
 /**
  * Compõe seleção de cliente, cadastros inline, linhas, totais, persistência e envio do modal de venda.
  */
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSaleCatalogOptions } from '@/src/hooks/saleModal/useSaleCatalogOptions';
 import { useSaleCustomerSelection } from '@/src/hooks/saleModal/useSaleCustomerSelection';
 import { useSaleInlineCustomer } from '@/src/hooks/saleModal/useSaleInlineCustomer';
@@ -82,11 +82,18 @@ export function useSaleModalForm(opts: UseSaleModalFormOptions) {
     }
   );
   const isCashSale = !isEditing && fields.saleType === 'cash';
-  const totals = computeSaleModalTotals({
-    rows: lineRows.rows, mergedProducts: catalog.mergedProducts, discountMode: fields.discountMode,
-    discountText: fields.discountText, editingSale, editingSaleItems,
-    customerId: customer.customerId, selectedSummary: customer.selectedSummary, isCashSale,
-  });
+  const totals = useMemo(
+    () =>
+      computeSaleModalTotals({
+        rows: lineRows.rows, mergedProducts: catalog.mergedProducts, discountMode: fields.discountMode,
+        discountText: fields.discountText, editingSale, editingSaleItems,
+        customerId: customer.customerId, selectedSummary: customer.selectedSummary, isCashSale,
+      }),
+    [
+      lineRows.rows, catalog.mergedProducts, fields.discountMode, fields.discountText,
+      editingSale, editingSaleItems, customer.customerId, customer.selectedSummary, isCashSale,
+    ]
+  );
   const submission = useSaleSubmission({
     isEditing, editingSale, customerId: customer.customerId, selectedSummary: customer.selectedSummary,
     hasInvalidUnitPrice: totals.hasInvalidUnitPrice, discountInvalid: totals.discountInvalid,

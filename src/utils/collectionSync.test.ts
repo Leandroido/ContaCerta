@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRESTORE_MAX_PAGES,
   FIRESTORE_PAGE_SIZE,
+  FIRESTORE_RECENT_LIMIT,
   mergeCollectionPage,
   pruneCollectionItems,
   upsertCollectionItems,
@@ -10,7 +11,8 @@ import {
 describe('collectionSync', () => {
   it('expõe limites de paginação esperados', () => {
     expect(FIRESTORE_PAGE_SIZE).toBe(500);
-    expect(FIRESTORE_MAX_PAGES).toBe(100);
+    expect(FIRESTORE_MAX_PAGES).toBe(10);
+    expect(FIRESTORE_RECENT_LIMIT).toBe(50);
   });
 
   it('mescla página substituindo itens removidos da página anterior', () => {

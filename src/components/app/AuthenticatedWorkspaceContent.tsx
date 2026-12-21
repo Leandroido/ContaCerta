@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type { User } from 'firebase/auth';
 import { AppShell } from '@/src/components/AppShell';
 import { EmptyWorkspaceNotice } from '@/src/components/app/PageSkeleton';
@@ -26,10 +27,17 @@ interface AuthenticatedWorkspaceContentProps {
 export function AuthenticatedWorkspaceContent(props: AuthenticatedWorkspaceContentProps) {
   const { user, workspace, ledger, debtShare, nav, hasGmailAccess, onAuthorizeGmailSend, onClearGmailAccess, onSignOut } = props;
 
-  const editingSale = nav.saleModalState.saleId
-    ? ledger.sales.find((sale) => sale.id === nav.saleModalState.saleId) ?? null
-    : null;
-  const editingSaleItems = editingSale ? ledger.saleItems.filter((item) => item.saleId === editingSale.id) : [];
+  const editingSale = useMemo(
+    () =>
+      nav.saleModalState.saleId
+        ? ledger.sales.find((sale) => sale.id === nav.saleModalState.saleId) ?? null
+        : null,
+    [nav.saleModalState.saleId, ledger.sales]
+  );
+  const editingSaleItems = useMemo(
+    () => (editingSale ? ledger.saleItems.filter((item) => item.saleId === editingSale.id) : []),
+    [editingSale, ledger.saleItems]
+  );
   const hasAnyData =
     ledger.products.length > 0 || ledger.customers.length > 0 || ledger.sales.length > 0 || ledger.payments.length > 0;
   const hasActiveWorkspace = Boolean(workspace.activeWorkspaceId);

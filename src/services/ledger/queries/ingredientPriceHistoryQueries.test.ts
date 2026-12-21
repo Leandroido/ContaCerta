@@ -63,6 +63,7 @@ describe('ingredientPriceHistoryQueries', () => {
     const res = await fetchIngredientPriceHistoryEntries('ws-1', 'ing-1');
 
     expect(mocks.where).toHaveBeenCalledWith('ingredientId', '==', 'ing-1');
+    expect(mocks.limit).toHaveBeenCalledWith(500);
     expect(res).toEqual([entry]);
   });
 

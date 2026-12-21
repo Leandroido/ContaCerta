@@ -1,7 +1,7 @@
 /**
  * Serviço de exclusão segura de ingredientes e remoção do histórico de preços associado.
  */
-import { collection, doc, getDocs, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, limit, query, where } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '@/src/services/firebase';
 import {
   commitChunkedOps,
@@ -9,7 +9,7 @@ import {
   type LedgerBatchOp,
 } from '@/src/services/firestoreMappers';
 import type { LedgerSessionCtx } from '@/src/services/ledger/ledgerTypes';
-import { pruneCollectionItems } from '@/src/utils/collectionSync';
+import { FIRESTORE_PAGE_SIZE, pruneCollectionItems } from '@/src/utils/collectionSync';
 
 /** Remove um ingrediente e seu histórico de preços caso não esteja vinculado a receitas. */
 export async function deleteIngredientRecord(
@@ -33,7 +33,11 @@ export async function deleteIngredientRecord(
   if (!isHistoryLoadedForIngredient && ctx.workspaceId) {
     try {
       const histSnap = await getDocs(
-        query(collection(db, basePath, 'ingredientPriceHistory'), where('ingredientId', '==', ingredientId))
+        query(
+          collection(db, basePath, 'ingredientPriceHistory'),
+          where('ingredientId', '==', ingredientId),
+          limit(FIRESTORE_PAGE_SIZE)
+        )
       );
       historyEntries = histSnap.docs.map(mapIngredientPriceHistoryDoc);
     } catch {

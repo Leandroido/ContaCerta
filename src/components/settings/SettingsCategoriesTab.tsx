@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Plus } from 'lucide-react';
 import { SettingsCategoryRow } from '@/src/components/settings/SettingsCategoryRow';
 import { BLUEPRINT_LIMITS } from '@/src/utils/ledger';
@@ -46,6 +46,15 @@ export function SettingsCategoriesTab({
   onDeleteCategoryConfirm,
   setCatalogFeedback,
 }: SettingsCategoriesTabProps) {
+  const usageCountByName = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      const key = p.category.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [products]);
+
   return (
     <div className="space-y-3">
       {canEditCatalogs && canCreateCategory && (
@@ -77,9 +86,7 @@ export function SettingsCategoriesTab({
       ) : (
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
           {categories.map((cat) => {
-            const usageCount = products.filter(
-              (p) => p.category.trim().toLowerCase() === cat.name.trim().toLowerCase()
-            ).length;
+            const usageCount = usageCountByName.get(cat.name.trim().toLowerCase()) ?? 0;
             return (
               <SettingsCategoryRow
                 key={cat.id}

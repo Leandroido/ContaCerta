@@ -17,7 +17,7 @@ import {
   createSubscriptionRetryState,
   tryScheduleSubscriptionRetry,
 } from '@/src/services/ledger/subscriptions/subscriptionRetry';
-import { FIRESTORE_PAGE_SIZE, mergeCollectionPage, upsertCollectionItems } from '@/src/utils/collectionSync';
+import { FIRESTORE_PAGE_SIZE, FIRESTORE_RECENT_LIMIT, mergeCollectionPage, upsertCollectionItems } from '@/src/utils/collectionSync';
 
 export interface PagedCollectionListenerOptions {
   basePath: string;
@@ -37,7 +37,7 @@ export function setupPagedCollectionSubscription(opts: PagedCollectionListenerOp
   const colPath = `${opts.basePath}/${opts.collectionName}`;
   const colRef = collection(db, opts.basePath, opts.collectionName);
   const qPage1 = query(colRef, orderBy(documentId()), limit(FIRESTORE_PAGE_SIZE));
-  const qRecent = query(colRef, orderBy(opts.recentOrderField, 'desc'), limit(100));
+  const qRecent = query(colRef, orderBy(opts.recentOrderField, 'desc'), limit(FIRESTORE_RECENT_LIMIT));
 
   let page1Ids = new Set<string>();
   let page1Loaded = false;

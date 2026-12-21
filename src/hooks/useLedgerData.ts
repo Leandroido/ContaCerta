@@ -40,7 +40,7 @@ export function useLedgerData(
   const overviewLoading = isOverviewLedgerLoading(uid, workspaceId, state.loadedFlags);
 
   const { epochRef } = useLedgerSubscriptions({
-    authReady, uid, workspaceId, canEdit, includeProductionCatalogs, loading, controls: state,
+    authReady, uid, workspaceId, canEdit, autoSyncKits: activeRole === 'admin', includeProductionCatalogs, loading, controls: state,
   });
 
   const historyActions = useLedgerHistoryActions({

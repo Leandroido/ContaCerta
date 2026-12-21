@@ -1,5 +1,6 @@
 export const FIRESTORE_PAGE_SIZE = 500;
-export const FIRESTORE_MAX_PAGES = 100;
+export const FIRESTORE_MAX_PAGES = 10;
+export const FIRESTORE_RECENT_LIMIT = 50;
 
 export function mergeCollectionPage<T extends { id: string }>(
   target: Map<string, T>,

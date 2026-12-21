@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { PaymentMethodCreateForm } from '@/src/components/settings/PaymentMethodCreateForm';
 import { PaymentMethodRowItem } from '@/src/components/settings/PaymentMethodRowItem';
 import type { SettingsPaymentMethodsTabProps } from '@/src/types/settingsPaymentMethods';
@@ -10,6 +10,15 @@ export type { SettingsPaymentMethodsTabProps };
  */
 export function SettingsPaymentMethodsTab(props: SettingsPaymentMethodsTabProps) {
   const { canEditCatalogs, canCreatePaymentMethod, paymentMethods, payments } = props;
+
+  const usageCountByCode = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const pay of payments) {
+      const key = pay.method.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [payments]);
 
   return (
     <div className="space-y-3">
@@ -33,9 +42,7 @@ export function SettingsPaymentMethodsTab(props: SettingsPaymentMethodsTabProps)
       ) : (
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
           {paymentMethods.map((pm) => {
-            const usedPaymentsCount = payments.filter(
-              (pay) => pay.method.trim().toLowerCase() === pm.code.trim().toLowerCase()
-            ).length;
+            const usedPaymentsCount = usageCountByCode.get(pm.code.trim().toLowerCase()) ?? 0;
             return (
               <PaymentMethodRowItem
                 key={pm.id}

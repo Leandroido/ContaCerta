@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   commitChunkedOps: vi.fn(async () => undefined),
   getDocs: vi.fn(async () => ({ docs: [] as Array<{ id: string }> })),
+  limit: vi.fn((n: number) => ({ type: 'limit', n })),
 }));
 
 vi.mock('firebase/firestore', () => ({
   collection: () => ({}),
   doc: (_db: unknown, _b: string, _c: string, id: string) => ({ id }),
   getDocs: mocks.getDocs,
+  limit: mocks.limit,
   query: () => ({}),
   where: () => ({}),
 }));

@@ -39,7 +39,6 @@ function AuthenticatedWorkspace() {
     ),
     contextKey: workspace.activeWorkspaceId,
     loaders: BACKGROUND_SCREEN_LOADERS,
-    onBackgroundReady: nav.enableProductionCatalogs,
   });
 
   const debtShare = useCustomerDebtShare({

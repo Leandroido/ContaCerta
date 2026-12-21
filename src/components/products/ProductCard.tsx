@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { ProductCardDetails } from '@/src/components/products/ProductCardDetails';
 import { ProductCardFooter } from '@/src/components/products/ProductCardFooter';
 import { formatBRL } from '@/src/utils/ledger';
@@ -29,9 +30,13 @@ export function ProductCard({
   onOpenDuplicateProduct, onOpenEditProduct, onToggleActive,
   onToggleShowInSales, onDeleteProduct,
 }: ProductCardProps) {
-  const summary = buildProductCardSummary({
-    product, productRecipes, productKitLines, productsById, ingredientsById,
-  });
+  const summary = useMemo(
+    () =>
+      buildProductCardSummary({
+        product, productRecipes, productKitLines, productsById, ingredientsById,
+      }),
+    [product, productRecipes, productKitLines, productsById, ingredientsById]
+  );
 
   return (
     <article className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 hover:border-slate-300 transition-colors min-w-0">

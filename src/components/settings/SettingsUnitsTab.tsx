@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import type React from 'react';
 import { SettingsUnitCreateForm } from '@/src/components/settings/units/SettingsUnitCreateForm';
 import { SettingsUnitRow } from '@/src/components/settings/units/SettingsUnitRow';
@@ -43,6 +44,18 @@ export interface SettingsUnitsTabProps {
  * Aba de gerenciamento de unidades de medida e regras de equivalência de conversão.
  */
 export function SettingsUnitsTab(props: SettingsUnitsTabProps) {
+  const usageCountByCode = useMemo(() => {
+    const counts = new Map<string, number>();
+    const add = (raw: string) => {
+      const key = raw.trim().toLowerCase();
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    };
+    for (const p of props.products) add(p.unit);
+    for (const i of props.ingredients) add(i.unit);
+    for (const r of props.recipeItems) add(r.unit);
+    return counts;
+  }, [props.products, props.ingredients, props.recipeItems]);
+
   return (
     <div className="space-y-3">
       {props.canEditCatalogs && props.canCreateUnit && <SettingsUnitCreateForm {...props} />}
@@ -54,11 +67,7 @@ export function SettingsUnitsTab(props: SettingsUnitsTabProps) {
       ) : (
         <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
           {props.customUnits.map((unit) => {
-            const codeLower = unit.code.trim().toLowerCase();
-            const usageCount =
-              props.products.filter((p) => p.unit.trim().toLowerCase() === codeLower).length +
-              props.ingredients.filter((i) => i.unit.trim().toLowerCase() === codeLower).length +
-              props.recipeItems.filter((r) => r.unit.trim().toLowerCase() === codeLower).length;
+            const usageCount = usageCountByCode.get(unit.code.trim().toLowerCase()) ?? 0;
             return (
               <SettingsUnitRow
                 key={unit.id}

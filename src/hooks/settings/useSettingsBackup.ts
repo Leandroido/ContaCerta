@@ -1,12 +1,7 @@
 import React, { useState } from 'react';
 import { triggerBlobDownload } from '@/src/services/reportExportService';
 import type { UseSettingsBackupOptions } from '@/src/types/settingsMaintenance';
-import {
-  buildWorkspaceCsvBackup,
-  buildWorkspaceSlug,
-  buildWorkspaceSqlBackup,
-} from '@/src/utils/databaseBackup';
-import { parseWorkspaceCsvBackup, type ParsedWorkspaceBackup } from '@/src/utils/databaseRestore';
+import type { ParsedWorkspaceBackup } from '@/src/utils/databaseRestore';
 import { getTodayISODate } from '@/src/utils/ledger';
 
 /**
@@ -37,6 +32,7 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
         // Prossegue com os dados atuais se a busca falhar
       }
     }
+    const { buildWorkspaceCsvBackup, buildWorkspaceSlug } = await import('@/src/utils/databaseBackup');
     const csv = buildWorkspaceCsvBackup({ ...options, workspace: activeWorkspace });
     const filename = `backup-${buildWorkspaceSlug(activeWorkspace?.name)}-${getTodayISODate()}.csv`;
     triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), filename);
@@ -45,6 +41,7 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
 
   async function handleExportDatabaseSql() {
     setBackupFeedback(null);
+    const { buildWorkspaceSlug, buildWorkspaceSqlBackup } = await import('@/src/utils/databaseBackup');
     const sql = buildWorkspaceSqlBackup({ ...options, workspace: activeWorkspace });
     const filename = `backup-${buildWorkspaceSlug(activeWorkspace?.name)}-${getTodayISODate()}.sql`;
     triggerBlobDownload(new Blob([sql], { type: 'application/sql;charset=utf-8;' }), filename);
@@ -59,6 +56,7 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
     setImportSummaryResult(null);
     setShowImportWarnings(false);
     try {
+      const { parseWorkspaceCsvBackup } = await import('@/src/utils/databaseRestore');
       const parsed = parseWorkspaceCsvBackup(await file.text());
       if (parsed.summary.totalEntities === 0) {
         throw new Error('Nenhum registro válido encontrado no arquivo CSV.');

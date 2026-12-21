@@ -14,6 +14,7 @@ interface UseLedgerSubscriptionsParams {
   uid: string | null;
   workspaceId: string | null;
   canEdit: boolean;
+  autoSyncKits?: boolean;
   includeProductionCatalogs: boolean;
   loading: boolean;
   controls: LedgerSubscriptionControls;
@@ -25,6 +26,7 @@ export function useLedgerSubscriptions({
   uid,
   workspaceId,
   canEdit,
+  autoSyncKits = canEdit,
   includeProductionCatalogs,
   loading,
   controls,
@@ -95,7 +97,7 @@ export function useLedgerSubscriptions({
   ]);
 
   useEffect(() => {
-    if (!canEdit || !workspaceId || !includeProductionCatalogs || loading) return;
+    if (!autoSyncKits || !workspaceId || !includeProductionCatalogs || loading) return;
     if (autoSyncedEpochRef.current === epochRef.current) return;
     autoSyncedEpochRef.current = epochRef.current;
 
@@ -103,7 +105,7 @@ export function useLedgerSubscriptions({
       console.warn('Auto-sync kit costs notice:', err);
     });
   }, [
-    canEdit, workspaceId, includeProductionCatalogs, loading, mapsRef, emitters,
+    autoSyncKits, workspaceId, includeProductionCatalogs, loading, mapsRef, emitters,
     loadedFlags.products, loadedFlags.kitItems, loadedFlags.recipeItems,
     loadedFlags.ingredients, loadedFlags.customUnits,
   ]);

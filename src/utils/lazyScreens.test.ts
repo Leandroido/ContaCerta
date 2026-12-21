@@ -13,17 +13,17 @@ import {
 } from '@/src/utils/lazyScreens';
 
 describe('lazyScreens', () => {
-  it('expõe todos os loaders em ordem de prioridade para pré-carregamento em segundo plano', () => {
+  it('expõe apenas telas operacionais prioritárias no pré-carregamento em segundo plano', () => {
     expect(BACKGROUND_SCREEN_LOADERS).toEqual([
       loadCustomersPage,
       loadSalesPage,
       loadSaleModal,
       loadPaymentModal,
-      loadDebtReportPage,
-      loadProductsPage,
-      loadTeamAccessPage,
-      loadSettingsPage,
     ]);
+    expect(typeof loadDebtReportPage).toBe('function');
+    expect(typeof loadProductsPage).toBe('function');
+    expect(typeof loadTeamAccessPage).toBe('function');
+    expect(typeof loadSettingsPage).toBe('function');
     expect(typeof loadInviteGatePage).toBe('function');
   });
 });

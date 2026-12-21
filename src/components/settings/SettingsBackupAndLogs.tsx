@@ -1,7 +1,11 @@
-import { BackupImportModal } from '@/src/components/BackupImportModal';
+import { lazy, Suspense } from 'react';
 import { SettingsBackupSection } from '@/src/components/SettingsBackupSection';
 import { SettingsErrorLogsSection } from '@/src/components/SettingsErrorLogsSection';
 import type { useSettingsManager } from '@/src/hooks/useSettingsManager';
+
+const BackupImportModal = lazy(() =>
+  import('@/src/components/BackupImportModal').then((m) => ({ default: m.BackupImportModal }))
+);
 
 interface SettingsBackupAndLogsProps {
   settings: ReturnType<typeof useSettingsManager>;
@@ -90,27 +94,31 @@ export function SettingsBackupAndLogs({
         onClearErrorLogs={settings.handleClearErrorLogs}
       />
 
-      <BackupImportModal
-        open={settings.backupImportModalOpen}
-        onClose={() => settings.setBackupImportModalOpen(false)}
-        backupImportFile={settings.backupImportFile}
-        parsedBackup={settings.parsedBackup}
-        backupParseError={settings.backupParseError}
-        importMode={settings.importMode}
-        setImportMode={settings.setImportMode}
-        importingBackup={settings.importingBackup}
-        importSummaryResult={settings.importSummaryResult}
-        showImportWarnings={settings.showImportWarnings}
-        setShowImportWarnings={settings.setShowImportWarnings}
-        onFileSelect={settings.handleBackupFileSelect}
-        onResetFile={() => {
-          settings.setBackupImportFile(null);
-          settings.setParsedBackup(null);
-          settings.setBackupParseError(null);
-          settings.setImportSummaryResult(null);
-        }}
-        onConfirmImport={settings.handleConfirmImportBackup}
-      />
+      {settings.backupImportModalOpen && (
+        <Suspense fallback={null}>
+          <BackupImportModal
+            open={settings.backupImportModalOpen}
+            onClose={() => settings.setBackupImportModalOpen(false)}
+            backupImportFile={settings.backupImportFile}
+            parsedBackup={settings.parsedBackup}
+            backupParseError={settings.backupParseError}
+            importMode={settings.importMode}
+            setImportMode={settings.setImportMode}
+            importingBackup={settings.importingBackup}
+            importSummaryResult={settings.importSummaryResult}
+            showImportWarnings={settings.showImportWarnings}
+            setShowImportWarnings={settings.setShowImportWarnings}
+            onFileSelect={settings.handleBackupFileSelect}
+            onResetFile={() => {
+              settings.setBackupImportFile(null);
+              settings.setParsedBackup(null);
+              settings.setBackupParseError(null);
+              settings.setImportSummaryResult(null);
+            }}
+            onConfirmImport={settings.handleConfirmImportBackup}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

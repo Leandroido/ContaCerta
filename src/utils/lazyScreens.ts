@@ -26,14 +26,10 @@ export const loadSaleModal = () =>
 export const loadPaymentModal = () =>
   import('@/src/components/PaymentModal').then((module) => ({ default: module.PaymentModal }));
 
-/** Ordem de prioridade para pré-carregamento em segundo plano após abrir a Visão Geral. */
+/** Telas operacionais prioritárias pré-carregadas em segundo plano após abrir a Visão Geral. */
 export const BACKGROUND_SCREEN_LOADERS = [
   loadCustomersPage,
   loadSalesPage,
   loadSaleModal,
   loadPaymentModal,
-  loadDebtReportPage,
-  loadProductsPage,
-  loadTeamAccessPage,
-  loadSettingsPage,
 ];

@@ -26,6 +26,15 @@ vi.mock('@/src/services/firebase', () => ({
   }),
 }));
 
+vi.mock('@/src/services/firestoreMappers', () => ({
+  commitChunkedOps: vi.fn(async (ops: Array<{ kind: string; ref: unknown }>) => {
+    for (const op of ops) {
+      if (op.kind === 'delete') cdMocks.del(op.ref);
+    }
+    await cdMocks.commit();
+  }),
+}));
+
 import { cancelSaleRecord, deleteSaleWithItemsRecord } from './cancelDeleteSaleRecord';
 
 describe('cancelDeleteSaleRecord', () => {

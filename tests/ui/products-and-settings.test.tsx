@@ -78,7 +78,7 @@ describe('Fluxos principais de Produtos, Ingredientes e Configurações', () => 
     const editButtons = screen.getAllByRole('button', { name: /Editar Chocolate Nobre/i });
     await user.click(editButtons[0]);
 
-    const checkbox = screen.getByRole('checkbox', {
+    const checkbox = await screen.findByRole('checkbox', {
       name: /Registrar cotação no histórico mesmo se o valor não mudar/i,
     });
     expect(checkbox).toBeChecked();
@@ -224,7 +224,7 @@ describe('Fluxos principais de Produtos, Ingredientes e Configurações', () => 
     );
 
     await user.click(screen.getByRole('button', { name: /Importar Backup \(CSV\)/i }));
-    expect(screen.getByText('Importar Backup de Empresa (CSV)')).toBeInTheDocument();
+    expect(await screen.findByText('Importar Backup de Empresa (CSV)')).toBeInTheDocument();
 
     const fileInput = document.querySelector('input[type="file"][accept*=".csv"]') as HTMLInputElement;
     const csvFile = new File([csvContent], 'backup-aurora.csv', { type: 'text/csv' });

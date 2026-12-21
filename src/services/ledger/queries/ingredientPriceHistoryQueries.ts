@@ -18,7 +18,7 @@ import {
 import { db, handleFirestoreError, OperationType } from '@/src/services/firebase';
 import { mapIngredientPriceHistoryDoc } from '@/src/services/firestoreMappers';
 import type { IngredientPriceHistoryEntry } from '@/src/types/ledger';
-import { FIRESTORE_PAGE_SIZE } from '@/src/utils/collectionSync';
+import { FIRESTORE_MAX_PAGES, FIRESTORE_PAGE_SIZE } from '@/src/utils/collectionSync';
 
 /** Busca o histórico de preços de um ingrediente específico ou de toda a empresa sob demanda. */
 export async function fetchIngredientPriceHistoryEntries(
@@ -30,13 +30,15 @@ export async function fetchIngredientPriceHistoryEntries(
 
   try {
     if (ingredientId) {
-      const snap = await getDocs(query(colRef, where('ingredientId', '==', ingredientId)));
+      const snap = await getDocs(
+        query(colRef, where('ingredientId', '==', ingredientId), limit(FIRESTORE_PAGE_SIZE))
+      );
       return snap.docs.map(mapIngredientPriceHistoryDoc);
     }
 
     const entries: IngredientPriceHistoryEntry[] = [];
     let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
-    while (true) {
+    for (let page = 0; page < FIRESTORE_MAX_PAGES; page += 1) {
       const pagedQuery: Query<DocumentData> = cursor
         ? query(colRef, orderBy(documentId()), startAfter(cursor), limit(FIRESTORE_PAGE_SIZE))
         : query(colRef, orderBy(documentId()), limit(FIRESTORE_PAGE_SIZE));
