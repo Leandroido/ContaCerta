@@ -101,6 +101,12 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
   4. **Fluxo Principal de Dados**
   5. **Pontos de Atenção** (regras críticas de domínio e segurança)
 
+### Regras do `MAPA_TECNICO.md` e `MANUAL_USUARIO.md`
+- Sempre que uma nova funcionalidade, tela, integração ou alteração de fluxo de dados for concluída:
+  - Atualizar `MAPA_TECNICO.md` vinculando a funcionalidade aos arquivos correspondentes (`Página -> Hook -> Service -> Util -> Coleção`).
+  - Atualizar `MANUAL_USUARIO.md` em linguagem simples caso o fluxo de uso na interface tenha mudado.
+- Em tarefas de investigação ou manutenção, consultar primeiro o `MAPA_TECNICO.md` para localizar os arquivos-alvo sem varrer o repositório inteiro.
+
 ---
 
 ## 7. Segurança, Firebase e Persistência
