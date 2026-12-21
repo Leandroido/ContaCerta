@@ -2,6 +2,7 @@
  * Hook responsável pelas assinaturas em tempo real do workspace e sincronização automática de custos de kits.
  */
 import { useEffect, useRef } from 'react';
+import { recordErrorLog } from '@/src/services/errorLogService';
 import {
   subscribeProductionCatalogCollections,
   subscribeWorkspaceCollections,
@@ -102,7 +103,8 @@ export function useLedgerSubscriptions({
     autoSyncedEpochRef.current = epochRef.current;
 
     syncWorkspaceKitCosts(workspaceId, mapsRef.current, emitters.products).catch((err) => {
-      console.warn('Auto-sync kit costs notice:', err);
+      const message = err instanceof Error ? err.message : 'Falha ao sincronizar custos dos kits.';
+      recordErrorLog({ source: 'action', operation: 'syncWorkspaceKitCosts', path: `workspaces/${workspaceId}/products`, message, workspaceId, ownerId: uid });
     });
   }, [
     autoSyncKits, workspaceId, includeProductionCatalogs, loading, mapsRef, emitters,

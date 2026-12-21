@@ -18,6 +18,15 @@ vi.mock('@/src/services/ledgerService', async () => {
   };
 });
 
+const recordErrorLogMock = vi.fn();
+vi.mock('@/src/services/errorLogService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/src/services/errorLogService')>();
+  return {
+    ...actual,
+    recordErrorLog: (...args: unknown[]) => recordErrorLogMock(...args),
+  };
+});
+
 import { useLedgerHistoryActions } from '@/src/hooks/ledgerData/useLedgerHistoryActions';
 
 describe('useLedgerHistoryActions', () => {
@@ -110,5 +119,54 @@ describe('useLedgerHistoryActions', () => {
       await result.current.loadOlderHistory();
     });
     expect(setHasTruncatedHistory).toHaveBeenCalledWith(false);
+  });
+
+  it('registra erro e propaga exceção quando loadOlderPagedHistory falha', async () => {
+    historyMocks.loadOlderPagedHistory.mockRejectedValueOnce(new Error('Falha de rede'));
+
+    const { result } = renderHook(() =>
+      useLedgerHistoryActions({
+        authReady: true,
+        uid: 'u1',
+        workspaceId: 'ws_1',
+        epochRef: { current: 1 },
+        controls: {
+          mapsRef: {
+            current: {
+              products: new Map(), categories: new Map(), customUnits: new Map(),
+              paymentMethods: new Map(), ingredients: new Map(), ingredientPriceHistory: new Map(),
+              recipeItems: new Map(), kitItems: new Map(), customers: new Map(),
+              sales: new Map(), saleItems: new Map(), payments: new Map(),
+            },
+          },
+          collectionCursorsRef: { current: new Map() },
+          loadedIngredientHistoryIdsRef: { current: new Set() },
+          emitters: {
+            products: vi.fn(), categories: vi.fn(), customUnits: vi.fn(),
+            paymentMethods: vi.fn(), ingredients: vi.fn(), ingredientPriceHistory: vi.fn(),
+            recipeItems: vi.fn(), kitItems: vi.fn(), customers: vi.fn(),
+            sales: vi.fn(), saleItems: vi.fn(), payments: vi.fn(),
+          },
+          emitAll: vi.fn(),
+          setHasTruncatedHistory: vi.fn(),
+        },
+      })
+    );
+
+    await act(async () => {
+      await expect(result.current.loadOlderHistory()).rejects.toThrow('Falha de rede');
+    });
+
+    expect(recordErrorLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'action',
+        operation: 'loadOlderHistory',
+        path: 'workspaces/ws_1/sales',
+        message: 'Falha de rede',
+        workspaceId: 'ws_1',
+        ownerId: 'u1',
+      })
+    );
+    expect(result.current.loadingOlderHistory).toBe(false);
   });
 });

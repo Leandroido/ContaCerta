@@ -67,6 +67,32 @@ describe('ingredientPriceHistoryQueries', () => {
     expect(res).toEqual([entry]);
   });
 
+  it('pagina corretamente todas as entradas quando ingredientId é omitido', async () => {
+    const page1Docs = Array.from({ length: 500 }, (_, i) => ({ id: `h-${i}` }));
+    const page2Docs = [{ id: 'h-500' }];
+    mocks.getDocs
+      .mockResolvedValueOnce({ docs: page1Docs })
+      .mockResolvedValueOnce({ docs: page2Docs });
+    mocks.mapIngredientPriceHistoryDoc.mockImplementation((doc: { id: string }) => ({
+      id: doc.id,
+      ownerId: 'ws-1',
+      ingredientId: 'ing-1',
+      ingredientNameSnapshot: 'Farinha',
+      unit: 'g',
+      packageQuantity: 1000,
+      packagePriceCents: 2000,
+      recordedDate: '2026-03-01',
+      notes: '',
+      createdAtMs: 1,
+    }));
+
+    const res = await fetchIngredientPriceHistoryEntries('ws-1');
+
+    expect(mocks.getDocs).toHaveBeenCalledTimes(2);
+    expect(mocks.startAfter).toHaveBeenCalledWith({ id: 'h-499' });
+    expect(res).toHaveLength(501);
+  });
+
   it('encaminha erro ao handleFirestoreError quando getDocs falha', async () => {
     mocks.getDocs.mockRejectedValueOnce(new Error('offline'));
 

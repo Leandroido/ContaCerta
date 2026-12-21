@@ -20,6 +20,15 @@ vi.mock('@/src/services/ledgerService', async () => {
   };
 });
 
+const recordErrorLogMock = vi.fn();
+vi.mock('@/src/services/errorLogService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/src/services/errorLogService')>();
+  return {
+    ...actual,
+    recordErrorLog: (...args: unknown[]) => recordErrorLogMock(...args),
+  };
+});
+
 import { useLedgerSubscriptions } from '@/src/hooks/ledgerData/useLedgerSubscriptions';
 
 function makeControls(overrides?: Partial<LedgerSubscriptionControls>): LedgerSubscriptionControls {
@@ -115,5 +124,36 @@ describe('useLedgerSubscriptions', () => {
 
     unmount();
     expect(unsubMain).toHaveBeenCalledTimes(1);
+  });
+
+  it('registra erro estruturado sem quebrar fluxo quando syncWorkspaceKitCosts falha', async () => {
+    const controls = makeControls();
+    subMocks.subscribeWorkspaceCollections.mockReturnValue(vi.fn());
+    subMocks.syncWorkspaceKitCosts.mockRejectedValueOnce(new Error('quota exceeded'));
+
+    renderHook(() =>
+      useLedgerSubscriptions({
+        authReady: true,
+        uid: 'u1',
+        workspaceId: 'ws_1',
+        canEdit: true,
+        includeProductionCatalogs: true,
+        loading: false,
+        controls,
+      })
+    );
+
+    await waitFor(() =>
+      expect(recordErrorLogMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          source: 'action',
+          operation: 'syncWorkspaceKitCosts',
+          path: 'workspaces/ws_1/products',
+          message: 'quota exceeded',
+          workspaceId: 'ws_1',
+          ownerId: 'u1',
+        })
+      )
+    );
   });
 });

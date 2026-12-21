@@ -3,6 +3,7 @@
  */
 import type React from 'react';
 import { useCallback, useState } from 'react';
+import { recordErrorLog } from '@/src/services/errorLogService';
 import {
   fetchAllLedgerMaps,
   fetchIngredientPriceHistoryEntries,
@@ -87,11 +88,19 @@ export function useLedgerHistoryActions({
       );
       setHasTruncatedHistory(stillTruncated);
     } catch (err) {
-      console.warn('Erro ao carregar registros antigos:', err);
+      recordErrorLog({
+        source: 'action',
+        operation: 'loadOlderHistory',
+        path: `workspaces/${workspaceId}/sales`,
+        message: err instanceof Error ? err.message : 'Falha ao carregar registros antigos.',
+        workspaceId,
+        ownerId: uid,
+      });
+      throw err;
     } finally {
       setLoadingOlderHistory(false);
     }
-  }, [workspaceId, loadingOlderHistory, mapsRef, collectionCursorsRef, emitters, setHasTruncatedHistory]);
+  }, [workspaceId, uid, loadingOlderHistory, mapsRef, collectionCursorsRef, emitters, setHasTruncatedHistory]);
 
   return {
     manualSyncing,

@@ -72,4 +72,60 @@ describe('kitValidationHelpers', () => {
       })
     ).toThrow();
   });
+
+  it('rejeita ingredientes extras com unidade incompatível ou inexistentes no kit', () => {
+    const ctx = {
+      workspaceId: 'ws-1',
+      uid: 'u-1',
+      maps: {
+        products: new Map([['p-1', componentProduct]]),
+        kitItems: new Map(),
+        customUnits: new Map(),
+        ingredients: new Map([
+          [
+            'ing-1',
+            {
+              id: 'ing-1',
+              ownerId: 'ws-1',
+              name: 'Fita de Cetim',
+              unit: 'm',
+              packageQuantity: 10,
+              packagePriceCents: 1000,
+              active: true,
+              createdAtMs: 1,
+              updatedAtMs: 1,
+            },
+          ],
+        ]),
+      },
+    } as unknown as LedgerSessionCtx;
+
+    expect(() =>
+      validateAndPrepareKitSave(ctx, {
+        name: 'Kit com Fita Incompatível',
+        sku: 'KIT02',
+        category: 'Doces',
+        unit: 'cx',
+        unitPriceCents: 2000,
+        active: true,
+        pricingMode: 'sum',
+        items: [{ componentProductId: 'p-1', quantity: 2 }],
+        ingredientItems: [{ ingredientId: 'ing-1', quantity: 100, unit: 'g' }],
+      })
+    ).toThrow();
+
+    expect(() =>
+      validateAndPrepareKitSave(ctx, {
+        name: 'Kit com Ingrediente Ausente',
+        sku: 'KIT03',
+        category: 'Doces',
+        unit: 'cx',
+        unitPriceCents: 2000,
+        active: true,
+        pricingMode: 'sum',
+        items: [{ componentProductId: 'p-1', quantity: 2 }],
+        ingredientItems: [{ ingredientId: 'ing-inexistente', quantity: 1, unit: 'm' }],
+      })
+    ).toThrow();
+  });
 });
