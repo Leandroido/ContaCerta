@@ -2,16 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { appendSqlCreateTables } from '@/src/utils/backup/sqlSchemaBuilder';
 
 describe('sqlSchemaBuilder', () => {
-  it('gera definições CREATE TABLE IF NOT EXISTS para todas as tabelas centrais', () => {
+  it('gera definições CREATE TABLE IF NOT EXISTS para todas as 13 tabelas do backup', () => {
     const lines: string[] = [];
     appendSqlCreateTables(lines);
     const sql = lines.join('\n');
 
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS workspaces');
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS products');
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS customers');
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS sales');
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS sale_items');
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS payments');
+    for (const table of [
+      'workspaces',
+      'categories',
+      'custom_units',
+      'payment_methods',
+      'ingredients',
+      'products',
+      'recipe_items',
+      'kit_items',
+      'ingredient_price_history',
+      'customers',
+      'sales',
+      'sale_items',
+      'payments',
+    ]) {
+      expect(sql).toContain(`CREATE TABLE IF NOT EXISTS ${table}`);
+    }
   });
 });

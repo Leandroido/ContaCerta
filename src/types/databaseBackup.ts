@@ -1,5 +1,5 @@
 /**
- * Contrato de entrada para geração de backups completos (CSV e SQL) da empresa.
+ * Contrato de entrada para geração de backups completos (CSV, JSON e SQL) da empresa.
  */
 import type {
   Customer,

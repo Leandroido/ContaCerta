@@ -15,7 +15,7 @@ import type {
 } from '@/src/types/ledger';
 
 /**
- * Estrutura consolidada de um backup CSV parseado do workspace.
+ * Estrutura consolidada de um backup (CSV, JSON ou SQL) parseado do workspace.
  */
 export interface ParsedWorkspaceBackup {
   metadata?: {

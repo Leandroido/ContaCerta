@@ -5,7 +5,7 @@ import { BackupImportSuccessView } from '@/src/components/settings/backup/Backup
 import type { BackupImportModalProps } from '@/src/types/backupImportModal';
 
 /**
- * Modal de pré-visualização e restauração de backup CSV da empresa.
+ * Modal de pré-visualização e restauração de backup (CSV, JSON ou SQL) da empresa.
  * Suporta fechamento via teclado (tecla Escape).
  */
 export function BackupImportModal(props: BackupImportModalProps) {
@@ -27,9 +27,9 @@ export function BackupImportModal(props: BackupImportModalProps) {
       <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl w-full max-w-xl p-5 sm:p-6 space-y-4 max-h-[92dvh] overflow-y-auto pb-safe">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Importar Backup de Empresa (CSV)</h2>
+            <h2 className="text-lg font-semibold text-slate-900">Importar Backup de Empresa</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Selecione um arquivo de backup CSV gerado pelo ContaCerta para restaurar produtos, clientes, vendas e históricos.
+              Selecione um arquivo de backup CSV, JSON ou SQL gerado pelo ContaCerta para restaurar produtos, clientes, vendas e históricos.
             </p>
           </div>
           <button
@@ -54,13 +54,13 @@ export function BackupImportModal(props: BackupImportModalProps) {
           <div className="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center space-y-3 bg-slate-50/50">
             <FileUp className="w-8 h-8 text-slate-400 mx-auto" />
             <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-900">Escolha o arquivo .csv do backup</p>
+              <p className="text-sm font-medium text-slate-900">Escolha o arquivo .csv, .json ou .sql do backup</p>
               <p className="text-xs text-slate-500">O arquivo será analisado localmente com segurança.</p>
             </div>
             <label className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg cursor-pointer whitespace-nowrap">
               <Upload className="w-4 h-4 shrink-0" />
-              <span>Selecionar Arquivo CSV</span>
-              <input type="file" accept=".csv,text/csv" onChange={(e) => void props.onFileSelect(e)} className="hidden" />
+              <span>Selecionar Arquivo de Backup</span>
+              <input type="file" accept=".csv,.json,.sql,text/csv,application/json,application/sql,text/plain" onChange={(e) => void props.onFileSelect(e)} className="hidden" />
             </label>
           </div>
         ) : (

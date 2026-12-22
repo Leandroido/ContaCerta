@@ -40,6 +40,6 @@ describe('sqlInsertBuilder', () => {
     expect(sql).toContain("INSERT INTO workspaces");
     expect(sql).toContain("'Doceria d''Avó'");
     expect(sql).toContain('INSERT INTO products');
-    expect(sql).toContain('NULL, FALSE, NULL, TRUE, TRUE');
+    expect(sql).toContain('3000, NULL, NULL, NULL, NULL, FALSE, NULL, TRUE, TRUE');
   });
 });

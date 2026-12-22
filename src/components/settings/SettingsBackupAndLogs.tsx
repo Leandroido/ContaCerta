@@ -65,6 +65,7 @@ export function SettingsBackupAndLogs({
           onRefreshHistory={onRefreshHistory}
           onLoadOlderHistory={onLoadOlderHistory}
           onExportCsv={settings.handleExportDatabaseCsv}
+          onExportJson={settings.handleExportDatabaseJson}
           onExportSql={settings.handleExportDatabaseSql}
           onOpenImportModal={() => {
             settings.setBackupFeedback(null);

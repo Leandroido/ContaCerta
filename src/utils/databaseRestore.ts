@@ -1,24 +1,35 @@
 import type { CsvSectionParseContext, ParsedWorkspaceBackup } from '@/src/types/databaseRestore';
+import { dispatchBackupSection } from '@/src/utils/restore/backupSectionDispatcher';
 import {
   buildBackupSummary,
   createEmptyBackupResult,
   parseCsvLine,
 } from '@/src/utils/restore/csvRestoreHelpers';
-import { parseCatalogCsvSection } from '@/src/utils/restore/parseCatalogSections';
-import { parseCustomerSaleCsvSection } from '@/src/utils/restore/parseCustomerSaleSections';
-import { parseProductCsvSection } from '@/src/utils/restore/parseProductSections';
-import { parseRecipeKitCsvSection } from '@/src/utils/restore/parseRecipeKitSections';
-import { parseSaleItemPaymentCsvSection } from '@/src/utils/restore/parseSaleItemPaymentSections';
+import { parseWorkspaceJsonBackup } from '@/src/utils/restore/parseJsonBackup';
+import { parseWorkspaceSqlBackup } from '@/src/utils/restore/parseSqlBackup';
 
 export type { ParsedWorkspaceBackup };
+export { parseWorkspaceJsonBackup, parseWorkspaceSqlBackup };
 
-const SECTION_PARSERS = [
-  parseCatalogCsvSection,
-  parseProductCsvSection,
-  parseRecipeKitCsvSection,
-  parseCustomerSaleCsvSection,
-  parseSaleItemPaymentCsvSection,
-];
+/**
+ * Detecta automaticamente o formato do backup (CSV, JSON ou SQL) pela extensão ou conteúdo
+ * e delega para o parser correspondente.
+ */
+export function parseWorkspaceBackup(content: string, fileName = ''): ParsedWorkspaceBackup {
+  const lowerName = fileName.trim().toLowerCase();
+  const sample = content.replace(/^\uFEFF/, '').trimStart();
+
+  if (lowerName.endsWith('.json') || sample.startsWith('{')) {
+    return parseWorkspaceJsonBackup(content);
+  }
+  if (
+    lowerName.endsWith('.sql') ||
+    /^(--\s*Backup SQL|BEGIN;|CREATE\s+TABLE|INSERT\s+INTO)/i.test(sample)
+  ) {
+    return parseWorkspaceSqlBackup(content);
+  }
+  return parseWorkspaceCsvBackup(content);
+}
 
 /**
  * Faz o parse completo de um arquivo CSV de backup gerado pelo ContaCerta,
@@ -71,9 +82,7 @@ export function parseWorkspaceCsvBackup(csvContent: string): ParsedWorkspaceBack
       warnings,
     };
 
-    for (const parseSection of SECTION_PARSERS) {
-      if (parseSection(currentSection, ctx)) break;
-    }
+    dispatchBackupSection(currentSection, ctx);
   }
 
   result.summary = buildBackupSummary(result);

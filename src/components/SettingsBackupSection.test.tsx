@@ -18,6 +18,7 @@ function renderSection(overrides: Partial<Parameters<typeof SettingsBackupSectio
     setBackupFeedback: vi.fn(),
     onRefreshHistory: vi.fn().mockResolvedValue(undefined),
     onExportCsv: vi.fn().mockResolvedValue(undefined),
+    onExportJson: vi.fn().mockResolvedValue(undefined),
     onExportSql: vi.fn().mockResolvedValue(undefined),
     onOpenImportModal: vi.fn(),
     ...overrides,
@@ -39,6 +40,9 @@ describe('SettingsBackupSection', () => {
 
     await user.click(screen.getByRole('button', { name: /Exportar CSV/i }));
     expect(props.onExportCsv).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole('button', { name: /Exportar JSON/i }));
+    expect(props.onExportJson).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole('button', { name: /Exportar SQL/i }));
     expect(props.onExportSql).toHaveBeenCalledTimes(1);

@@ -18,6 +18,7 @@ interface SettingsBackupSectionProps {
   onRefreshHistory: () => Promise<void>;
   onLoadOlderHistory?: () => Promise<void>;
   onExportCsv: () => Promise<void>;
+  onExportJson: () => Promise<void>;
   onExportSql: () => Promise<void>;
   onOpenImportModal: () => void;
 }
@@ -26,24 +27,10 @@ interface SettingsBackupSectionProps {
  * Seção de sincronização, carregamento sob demanda de registros antigos e exportação/importação de backups.
  */
 export function SettingsBackupSection({
-  customersCount,
-  productsCount,
-  ingredientsCount,
-  salesCount,
-  saleItemsCount,
-  paymentsCount,
-  hasLargeHistory,
-  syncingHistory,
-  hasTruncatedHistory,
-  loadingOlderHistory,
-  canImportBackup,
-  backupFeedback,
-  setBackupFeedback,
-  onRefreshHistory,
-  onLoadOlderHistory,
-  onExportCsv,
-  onExportSql,
-  onOpenImportModal,
+  customersCount, productsCount, ingredientsCount, salesCount, saleItemsCount, paymentsCount,
+  hasLargeHistory, syncingHistory, hasTruncatedHistory, loadingOlderHistory, canImportBackup,
+  backupFeedback, setBackupFeedback, onRefreshHistory, onLoadOlderHistory,
+  onExportCsv, onExportJson, onExportSql, onOpenImportModal,
 }: SettingsBackupSectionProps) {
   return (
     <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-4">
@@ -54,7 +41,7 @@ export function SettingsBackupSection({
             <h2 className="text-base font-semibold text-slate-900">Backup do Banco de Dados</h2>
           </div>
           <p className="text-xs text-slate-500">
-            Exporte ou restaure todo o histórico da empresa ativa (empresa, produtos, clientes, vendas, itens e pagamentos) em CSV ou SQL.
+            Exporte ou restaure todo o histórico da empresa ativa (empresa, produtos, clientes, vendas, itens e pagamentos) em CSV, JSON ou SQL.
           </p>
           <p className="text-xs font-mono text-slate-600 pt-0.5">
             {customersCount} {customersCount === 1 ? 'cliente' : 'clientes'} · {productsCount}{' '}
@@ -114,6 +101,14 @@ export function SettingsBackupSection({
           </button>
           <button
             type="button"
+            onClick={() => void onExportJson()}
+            className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Download className="w-4 h-4 shrink-0" />
+            Exportar JSON
+          </button>
+          <button
+            type="button"
             onClick={() => void onExportSql()}
             className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap"
           >
@@ -127,7 +122,7 @@ export function SettingsBackupSection({
               className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
             >
               <Upload className="w-4 h-4 shrink-0" />
-              Importar Backup (CSV)
+              Importar Backup
             </button>
           )}
         </div>

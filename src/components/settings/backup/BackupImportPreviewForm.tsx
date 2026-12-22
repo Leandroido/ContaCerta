@@ -17,7 +17,7 @@ interface BackupImportPreviewFormProps {
 }
 
 /**
- * Pré-visualização quantitativa do CSV analisado, avisos de leitura e seleção do modo de conflito.
+ * Pré-visualização quantitativa do backup (CSV/JSON/SQL) analisado, avisos de leitura e seleção do modo de conflito.
  */
 export function BackupImportPreviewForm(props: BackupImportPreviewFormProps) {
   const { parsedBackup, importMode, importing, showWarnings } = props;

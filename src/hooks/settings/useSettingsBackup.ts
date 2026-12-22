@@ -5,7 +5,7 @@ import type { ParsedWorkspaceBackup } from '@/src/utils/databaseRestore';
 import { getTodayISODate } from '@/src/utils/ledger';
 
 /**
- * Gerencia exportação (CSV/SQL) e importação assistida de backups da empresa ativa.
+ * Gerencia exportação (CSV/JSON/SQL) e importação assistida de backups da empresa ativa.
  */
 export function useSettingsBackup(options: UseSettingsBackupOptions) {
   const { activeWorkspace, onLoadIngredientPriceHistory, onImportWorkspaceBackup } = options;
@@ -17,21 +17,18 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
   const [importMode, setImportMode] = useState<'skip_existing' | 'update_existing'>('skip_existing');
   const [importingBackup, setImportingBackup] = useState(false);
   const [importSummaryResult, setImportSummaryResult] = useState<{
-    importedCount: number;
-    updatedCount: number;
-    skippedCount: number;
+    importedCount: number; updatedCount: number; skippedCount: number;
   } | null>(null);
   const [showImportWarnings, setShowImportWarnings] = useState(false);
 
+  async function ensurePriceHistoryLoaded() {
+    if (!onLoadIngredientPriceHistory) return;
+    try { await onLoadIngredientPriceHistory(); } catch { /* Prossegue com os dados atuais se a busca falhar */ }
+  }
+
   async function handleExportDatabaseCsv() {
     setBackupFeedback(null);
-    if (onLoadIngredientPriceHistory) {
-      try {
-        await onLoadIngredientPriceHistory();
-      } catch {
-        // Prossegue com os dados atuais se a busca falhar
-      }
-    }
+    await ensurePriceHistoryLoaded();
     const { buildWorkspaceCsvBackup, buildWorkspaceSlug } = await import('@/src/utils/databaseBackup');
     const csv = buildWorkspaceCsvBackup({ ...options, workspace: activeWorkspace });
     const filename = `backup-${buildWorkspaceSlug(activeWorkspace?.name)}-${getTodayISODate()}.csv`;
@@ -39,8 +36,19 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
     setBackupFeedback({ type: 'success', text: 'Backup CSV gerado com sucesso.' });
   }
 
+  async function handleExportDatabaseJson() {
+    setBackupFeedback(null);
+    await ensurePriceHistoryLoaded();
+    const { buildWorkspaceJsonBackup, buildWorkspaceSlug } = await import('@/src/utils/databaseBackup');
+    const json = buildWorkspaceJsonBackup({ ...options, workspace: activeWorkspace });
+    const filename = `backup-${buildWorkspaceSlug(activeWorkspace?.name)}-${getTodayISODate()}.json`;
+    triggerBlobDownload(new Blob([json], { type: 'application/json;charset=utf-8;' }), filename);
+    setBackupFeedback({ type: 'success', text: 'Backup JSON gerado com sucesso.' });
+  }
+
   async function handleExportDatabaseSql() {
     setBackupFeedback(null);
+    await ensurePriceHistoryLoaded();
     const { buildWorkspaceSlug, buildWorkspaceSqlBackup } = await import('@/src/utils/databaseBackup');
     const sql = buildWorkspaceSqlBackup({ ...options, workspace: activeWorkspace });
     const filename = `backup-${buildWorkspaceSlug(activeWorkspace?.name)}-${getTodayISODate()}.sql`;
@@ -56,11 +64,9 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
     setImportSummaryResult(null);
     setShowImportWarnings(false);
     try {
-      const { parseWorkspaceCsvBackup } = await import('@/src/utils/databaseRestore');
-      const parsed = parseWorkspaceCsvBackup(await file.text());
-      if (parsed.summary.totalEntities === 0) {
-        throw new Error('Nenhum registro válido encontrado no arquivo CSV.');
-      }
+      const { parseWorkspaceBackup } = await import('@/src/utils/databaseRestore');
+      const parsed = parseWorkspaceBackup(await file.text(), file.name);
+      if (parsed.summary.totalEntities === 0) throw new Error('Nenhum registro válido encontrado no arquivo de backup.');
       setParsedBackup(parsed);
     } catch (err) {
       setParsedBackup(null);
@@ -87,26 +93,12 @@ export function useSettingsBackup(options: UseSettingsBackupOptions) {
   }
 
   return {
-    backupFeedback,
-    setBackupFeedback,
-    backupImportModalOpen,
-    setBackupImportModalOpen,
-    backupImportFile,
-    setBackupImportFile,
-    parsedBackup,
-    setParsedBackup,
-    backupParseError,
-    setBackupParseError,
-    importMode,
-    setImportMode,
-    importingBackup,
-    importSummaryResult,
-    setImportSummaryResult,
-    showImportWarnings,
-    setShowImportWarnings,
-    handleExportDatabaseCsv,
-    handleExportDatabaseSql,
-    handleBackupFileSelect,
-    handleConfirmImportBackup,
+    backupFeedback, setBackupFeedback, backupImportModalOpen, setBackupImportModalOpen,
+    backupImportFile, setBackupImportFile, parsedBackup, setParsedBackup,
+    backupParseError, setBackupParseError, importMode, setImportMode,
+    importingBackup, importSummaryResult, setImportSummaryResult,
+    showImportWarnings, setShowImportWarnings,
+    handleExportDatabaseCsv, handleExportDatabaseJson, handleExportDatabaseSql,
+    handleBackupFileSelect, handleConfirmImportBackup,
   };
 }

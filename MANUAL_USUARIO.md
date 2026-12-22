@@ -132,8 +132,8 @@ Acessada pelo menu **Configurações** (ações de alteração restritas ao perf
 - **Dados da Empresa e Logotipo:** crie ou selecione empresas, edite o nome, cadastre a **chave Pix** (exibida nos extratos e cobranças) e envie o logotipo da empresa.
 - **Cadastros Auxiliares:** gerencie **Categorias**, **Unidades Personalizadas** (com fator de equivalência, por exemplo `1 dz = 12 un`) e **Formas de Pagamento** (ou importe os padrões prontos com um clique).
 - **Backup e Restauração:**
-  - **Exportar CSV** ou **Exportar SQL:** gera uma cópia de segurança completa de cadastros, receitas, kits, clientes, vendas e recebimentos.
-  - **Importar Backup CSV:** permite restaurar ou importar dados a partir de um arquivo CSV gerado pelo próprio sistema, exibindo um resumo antes de gravar.
+  - **Exportar CSV**, **Exportar JSON** ou **Exportar SQL:** gera uma cópia de segurança completa de cadastros, receitas, kits, clientes, vendas e recebimentos.
+  - **Importar Backup:** permite restaurar ou importar dados a partir de um arquivo CSV, JSON ou SQL gerado pelo próprio sistema, exibindo um resumo antes de gravar.
   - **Atualizar histórico completo:** força uma recarga completa caso precise conferir todos os registros em tela.
 - **Registro de Erros (Diagnóstico):** permite copiar ou limpar registros técnicos caso precise relatar alguma instabilidade.
 

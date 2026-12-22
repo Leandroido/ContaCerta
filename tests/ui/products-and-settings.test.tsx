@@ -223,10 +223,10 @@ describe('Fluxos principais de Produtos, Ingredientes e Configurações', () => 
       />
     );
 
-    await user.click(screen.getByRole('button', { name: /Importar Backup \(CSV\)/i }));
-    expect(await screen.findByText('Importar Backup de Empresa (CSV)')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Importar Backup/i }));
+    expect(await screen.findByText('Importar Backup de Empresa')).toBeInTheDocument();
 
-    const fileInput = document.querySelector('input[type="file"][accept*=".csv"]') as HTMLInputElement;
+    const fileInput = document.querySelector('input[type="file"][accept*=".csv"][accept*=".json"][accept*=".sql"]') as HTMLInputElement;
     const csvFile = new File([csvContent], 'backup-aurora.csv', { type: 'text/csv' });
     await user.upload(fileInput, csvFile);
 

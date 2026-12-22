@@ -4,9 +4,10 @@ import { act, renderHook } from '@testing-library/react';
 const exportMocks = vi.hoisted(() => ({
   triggerBlobDownload: vi.fn(),
   buildWorkspaceCsvBackup: vi.fn(() => 'section,id\nworkspace,ws-1'),
+  buildWorkspaceJsonBackup: vi.fn(() => '{"format":"contacerta-backup"}'),
   buildWorkspaceSqlBackup: vi.fn(() => 'SELECT 1;'),
   buildWorkspaceSlug: vi.fn(() => 'padaria'),
-  parseWorkspaceCsvBackup: vi.fn(),
+  parseWorkspaceBackup: vi.fn(),
 }));
 
 vi.mock('@/src/services/reportExportService', () => ({
@@ -15,12 +16,13 @@ vi.mock('@/src/services/reportExportService', () => ({
 
 vi.mock('@/src/utils/databaseBackup', () => ({
   buildWorkspaceCsvBackup: exportMocks.buildWorkspaceCsvBackup,
+  buildWorkspaceJsonBackup: exportMocks.buildWorkspaceJsonBackup,
   buildWorkspaceSqlBackup: exportMocks.buildWorkspaceSqlBackup,
   buildWorkspaceSlug: exportMocks.buildWorkspaceSlug,
 }));
 
 vi.mock('@/src/utils/databaseRestore', () => ({
-  parseWorkspaceCsvBackup: exportMocks.parseWorkspaceCsvBackup,
+  parseWorkspaceBackup: exportMocks.parseWorkspaceBackup,
 }));
 
 import { useSettingsBackup } from './useSettingsBackup';
@@ -71,12 +73,42 @@ describe('useSettingsBackup', () => {
     expect(result.current.backupFeedback?.type).toBe('success');
   });
 
+  it('gera backup JSON carregando histórico e tolerando falha no carregamento', async () => {
+    const onLoadIngredientPriceHistory = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() =>
+      useSettingsBackup(makeOptions({ onLoadIngredientPriceHistory }))
+    );
+
+    await act(async () => {
+      await result.current.handleExportDatabaseJson();
+    });
+
+    expect(onLoadIngredientPriceHistory).toHaveBeenCalledTimes(1);
+    expect(exportMocks.buildWorkspaceJsonBackup).toHaveBeenCalledTimes(1);
+    expect(exportMocks.triggerBlobDownload).toHaveBeenCalledTimes(1);
+    const [blob, filename] = exportMocks.triggerBlobDownload.mock.calls[0] as [Blob, string];
+    expect(blob.type).toContain('application/json');
+    expect(filename).toMatch(/^backup-padaria-\d{4}-\d{2}-\d{2}\.json$/);
+    expect(result.current.backupFeedback).toEqual({
+      type: 'success',
+      text: 'Backup JSON gerado com sucesso.',
+    });
+
+    onLoadIngredientPriceHistory.mockRejectedValueOnce(new Error('timeout'));
+    await act(async () => {
+      await result.current.handleExportDatabaseJson();
+    });
+
+    expect(exportMocks.triggerBlobDownload).toHaveBeenCalledTimes(2);
+    expect(result.current.backupFeedback?.type).toBe('success');
+  });
+
   it('processa arquivo CSV e confirma importação atualizando o feedback', async () => {
     const parsedMock = {
       summary: { totalEntities: 2 },
       warnings: [],
     };
-    exportMocks.parseWorkspaceCsvBackup.mockReturnValue(parsedMock);
+    exportMocks.parseWorkspaceBackup.mockReturnValue(parsedMock);
     const onImportWorkspaceBackup = vi.fn().mockResolvedValue({
       importedCount: 2,
       updatedCount: 0,
@@ -98,6 +130,7 @@ describe('useSettingsBackup', () => {
       } as unknown as React.ChangeEvent<HTMLInputElement>);
     });
 
+    expect(exportMocks.parseWorkspaceBackup).toHaveBeenCalledWith('csv-content', 'backup.csv');
     expect(result.current.parsedBackup).toEqual(parsedMock);
 
     await act(async () => {
@@ -128,13 +161,13 @@ describe('useSettingsBackup', () => {
     expect(exportMocks.triggerBlobDownload).toHaveBeenCalledTimes(2);
     expect(result.current.backupFeedback?.text).toContain('SQL');
 
-    exportMocks.parseWorkspaceCsvBackup.mockReturnValueOnce({
+    exportMocks.parseWorkspaceBackup.mockReturnValueOnce({
       summary: { totalEntities: 0 },
       warnings: [],
     });
     const emptyFile = {
-      name: 'empty.csv',
-      text: vi.fn().mockResolvedValue('empty'),
+      name: 'empty.json',
+      text: vi.fn().mockResolvedValue('{}'),
     } as unknown as File;
     await act(async () => {
       await result.current.handleBackupFileSelect({
@@ -145,7 +178,7 @@ describe('useSettingsBackup', () => {
     expect(result.current.backupParseError).toContain('Nenhum registro válido');
 
     const validParsed = { summary: { totalEntities: 1 }, warnings: [] };
-    exportMocks.parseWorkspaceCsvBackup.mockReturnValueOnce(validParsed);
+    exportMocks.parseWorkspaceBackup.mockReturnValueOnce(validParsed);
     const okFile = {
       name: 'ok.csv',
       text: vi.fn().mockResolvedValue('ok'),
