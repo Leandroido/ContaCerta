@@ -114,4 +114,27 @@ describe('parseCustomerSaleCsvSection', () => {
     expect(s2?.createdAtMs).toBeGreaterThan(0);
     expect(s2?.updatedAtMs).toBeGreaterThan(0);
   });
+
+  it('não lê last_contact_date como ownerId quando owner_id está vazio no cabeçalho explícito', () => {
+    const warnings: string[] = [];
+    const result = createEmptyBackupResult(warnings);
+
+    parseCustomerSaleCsvSection('CLIENTES', {
+      headers: [
+        'id', 'name', 'phone', 'document', 'address', 'notes', 'credit_limit_cents',
+        'fmt', 'last_contact_date', 'last_contact_note', 'owner_id', 'created_at_ms', 'updated_at_ms',
+      ],
+      cells: [
+        'c_empty_owner', 'Diego', '', '', '', '', '0',
+        '0,00', '2026-04-10', 'Nota', '', '', '',
+      ],
+      rowNum: 2,
+      result,
+      warnings,
+    });
+
+    expect(result.customers[0]?.ownerId).toBe('');
+    expect(result.customers[0]?.lastContactDate).toBe('2026-04-10');
+    expect(result.customers[0]?.lastContactNote).toBe('Nota');
+  });
 });

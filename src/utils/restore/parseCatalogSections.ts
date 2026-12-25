@@ -54,13 +54,12 @@ export function parseCatalogCsvSection(section: string, ctx: CsvSectionParseCont
     const rawConvBase = col('conversion_base_unit', 4);
     const parsedConvQty = rawConvQty ? parseCsvNumber(rawConvQty) : undefined;
     const normalizedBase = rawConvBase ? normalizeCustomUnitCode(rawConvBase) : undefined;
+    const colOrLegacy = (name: string, primaryIdx: number, legacyIdx: number) =>
+      headers.includes(name) ? col(name, primaryIdx) : col(name, primaryIdx) || col(name, legacyIdx);
     const customUnit: CustomUnit = {
-      id,
-      ownerId: col('owner_id', 5) || col('owner_id', 3),
-      code,
-      label,
-      createdAtMs: parseCsvPositiveInt(col('created_at_ms', 6) || col('created_at_ms', 4)) || Date.now(),
-      updatedAtMs: parseCsvPositiveInt(col('updated_at_ms', 7) || col('updated_at_ms', 5)) || Date.now(),
+      id, ownerId: colOrLegacy('owner_id', 5, 3), code, label,
+      createdAtMs: parseCsvPositiveInt(colOrLegacy('created_at_ms', 6, 4)) || Date.now(),
+      updatedAtMs: parseCsvPositiveInt(colOrLegacy('updated_at_ms', 7, 5)) || Date.now(),
     };
     if (
       parsedConvQty !== undefined &&

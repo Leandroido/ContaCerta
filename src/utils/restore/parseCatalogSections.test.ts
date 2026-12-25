@@ -141,4 +141,21 @@ describe('parseCatalogCsvSection', () => {
     expect(result.paymentMethods[0]?.active).toBe(false);
     expect(result.paymentMethods[0]?.createdAtMs).toBeGreaterThan(0);
   });
+
+  it('não lê conversion_quantity como ownerId quando owner_id está vazio no cabeçalho explícito', () => {
+    const warnings: string[] = [];
+    const result = createEmptyBackupResult(warnings);
+
+    parseCatalogCsvSection('UNIDADES_PERSONALIZADAS', {
+      headers: ['id', 'code', 'label', 'conversion_quantity', 'conversion_base_unit', 'owner_id', 'created_at_ms', 'updated_at_ms'],
+      cells: ['cu_empty_owner', 'pct', 'Pacote', '12', 'un', '', '', ''],
+      rowNum: 2,
+      result,
+      warnings,
+    });
+
+    expect(result.customUnits[0]?.ownerId).toBe('');
+    expect(result.customUnits[0]?.conversionQuantity).toBe(12);
+    expect(result.customUnits[0]?.conversionBaseUnit).toBe('un');
+  });
 });

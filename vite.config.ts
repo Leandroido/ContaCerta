@@ -22,7 +22,7 @@ export default defineConfig(({ command, mode }) => {
         ? [
             VitePWA({
               registerType: 'prompt',
-              includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
+              includeAssets: ['favicon.ico', 'favicon-32x32.png', 'apple-touch-icon.png'],
               manifest: {
                 id: '/',
                 name: 'ContaCerta — Contas a Receber',

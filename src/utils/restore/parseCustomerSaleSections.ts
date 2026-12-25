@@ -18,6 +18,8 @@ export function parseCustomerSaleCsvSection(section: string, ctx: CsvSectionPars
     }
     const rawContactDate = col('last_contact_date', 8);
     const rawContactNote = col('last_contact_note', 9);
+    const colOrLegacy = (name: string, primaryIdx: number, legacyIdx: number) =>
+      headers.includes(name) ? col(name, primaryIdx) : col(name, primaryIdx) || col(name, legacyIdx);
     const customer: Customer = {
       id,
       name,
@@ -26,9 +28,9 @@ export function parseCustomerSaleCsvSection(section: string, ctx: CsvSectionPars
       address: col('address', 4).slice(0, BLUEPRINT_LIMITS.CUSTOMER_ADDRESS_MAX),
       notes: col('notes', 5).slice(0, BLUEPRINT_LIMITS.CUSTOMER_NOTES_MAX),
       creditLimitCents: parseCsvPositiveInt(col('credit_limit_cents', 6)),
-      ownerId: col('owner_id', 10) || col('owner_id', 8),
-      createdAtMs: parseCsvPositiveInt(col('created_at_ms', 11) || col('created_at_ms', 9)) || Date.now(),
-      updatedAtMs: parseCsvPositiveInt(col('updated_at_ms', 12) || col('updated_at_ms', 10)) || Date.now(),
+      ownerId: colOrLegacy('owner_id', 10, 8),
+      createdAtMs: parseCsvPositiveInt(colOrLegacy('created_at_ms', 11, 9)) || Date.now(),
+      updatedAtMs: parseCsvPositiveInt(colOrLegacy('updated_at_ms', 12, 10)) || Date.now(),
     };
     if (rawContactDate && BLUEPRINT_LIMITS.ISO_DATE_PATTERN.test(rawContactDate)) {
       customer.lastContactDate = rawContactDate;
