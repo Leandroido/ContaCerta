@@ -36,7 +36,7 @@ Variáveis de ambiente esperadas no `.env` (sem incluir chaves reais no reposit�
 - `src/utils`: Funções puras de domínio (cálculo FIFO, conversão de unidades, custos de receitas/kits, analytics, backup/restauração importados dinamicamente e validadores).
 - `src/test` e `tests`: Setup global do Vitest (`src/test/setup.ts`) e suítes organizadas em `tests/security`, `tests/ui` e `tests/utils`, além de testes co-localizados (`*.test.ts`/`*.test.tsx`) em `src/`.
 
-Documentação complementar na raiz: [Manual do Usuário](./MANUAL_USUARIO.md) e [Mapa Técnico](./MAPA_TECNICO.md).
+Documentação complementar na raiz: [Manual do Usuário](./MANUAL_USUARIO.md), [Mapa Técnico](./MAPA_TECNICO.md) e [Guia de Testes](./TESTES.md).
 
 ## 4. Fluxo Principal de Dados
 
